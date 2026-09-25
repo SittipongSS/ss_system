@@ -31,7 +31,7 @@ import Select from "@/components/ui/Select";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { notifyToast } from "@/lib/feedback";
 import {
-  CONTRACT_KINDS, CONTRACT_KIND_LABELS, EXTERNAL_DOC_KINDS, EXTERNAL_DOC_KIND_LABELS,
+  CONTRACT_KINDS, CONTRACT_KIND_LABELS, EXTERNAL_DOC_KINDS, EXTERNAL_DOC_KIND_LABELS, autoContractKind,
 } from "@/lib/sales/contracts";
 import { hasContractTemplate } from "@/lib/sales/contractTemplates";
 import { apiFetch } from "@/lib/apiFetch";
@@ -130,11 +130,8 @@ export default function ContractCreateModal({
         if (!alive) return;
         setOptions(data);
         setError(data.ok ? "" : data.reason || "");
-        if (!dealPicker) {
-          // มีชนิดเดียวที่ออกได้ = เลือกให้เลย (ไม่ใช่การเดา — มันคือตัวเลือกเดียวจริง ๆ)
-          const ready = (data.kinds || []).filter((item) => item.ready);
-          setKind(ready.length === 1 ? ready[0].kind : "");
-        }
+        /* ชนิดสัญญาที่เลือกให้ ถามที่ `autoContractKind` ข้างล่างทุกครั้งที่ชุดแผ่นที่กดได้เปลี่ยน (โหลด · สลับที่มา)
+           ⚠️ ไม่ตั้งค่าที่นี่แล้ว — ตั้งตอนโหลดครั้งเดียวคือบั๊ก "จ้างผลิต" ที่ไม่ถูกเลือกหลังสลับเป็นเอกสารภายนอก */
         /* 🪤 **ใบที่ผู้เรียกส่งมาอาจไม่อยู่ในลิสต์ที่ออกสัญญาได้** — หน้าใบสั่งขายส่ง
            `quotationId` ของใบมาเสมอ แต่ใบนั้นอาจถูกยกเลิก/ออก Rev. ไปแล้ว ⇒ ตั้งค่า
            ดิบ ๆ จะได้ Select ที่โชว์ "— เลือก —" (เหมือนยังไม่ได้เลือก) แต่ปุ่มสร้างกดได้
@@ -271,6 +268,15 @@ export default function ContractCreateModal({
         : (item.ready ? "ออกจากแม่แบบได้" : TEMPLATE_MISSING_NOTE),
       disabled: external ? false : !item.ready,
     }));
+
+  /* ⭐ เหลือแผ่นชนิดที่กดได้แผ่นเดียว = เลือกให้ · แผ่นที่เลือกไว้กลายเป็นกดไม่ได้ = หลุด (`autoContractKind`)
+     ⚠️ คีย์เป็นสตริงของชุดที่กดได้ — `kindTiles` เป็นอาร์เรย์ใหม่ทุกเรนเดอร์ ผูกตรง ๆ = เอฟเฟกต์วิ่งทุกเรนเดอร์ */
+  const enabledKindsKey = kindTiles.filter((tile) => !tile.disabled).map((tile) => tile.value).join(",");
+  useEffect(() => {
+    if (!open) return;
+    const next = autoContractKind(enabledKindsKey ? enabledKindsKey.split(",") : [], kind);
+    if (next !== kind) setKind(next);
+  }, [open, enabledKindsKey, kind]);
 
   const stepsAnswered = !!kind && (!dealPicker || !!customerId) && (!external || !!externalDocKind);
   const foldWho = dealPicker && stepsAnswered && reopened !== "who";

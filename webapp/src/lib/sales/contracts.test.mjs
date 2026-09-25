@@ -947,6 +947,30 @@ test('🔴 การ์ดสัญญาของดีล: โหลดพั�
   assert.match(card, /disabled=\{!loaded\}/);
 });
 
+/* 🐞 ผู้ใช้ 25/09 "สัญญา ไม่ default เลือก" — ใบสายสินค้า NPD/RE-ORDER ออกได้ชนิดเดียวคือ "จ้างผลิต" (ไม่มีแม่แบบ)
+   ของเดิมเลือกให้ตอนโหลดเฉพาะชนิดที่มีแม่แบบ ⇒ กด "เอกสารภายนอกใช้แทนสัญญา" แล้วแผ่นกดได้แผ่นเดียวแต่ยังว่าง */
+test('⭐ โมดัลออกสัญญา: เหลือแผ่นชนิดที่กดได้แผ่นเดียว = เลือกให้ · แผ่นที่เลือกไว้กดไม่ได้แล้ว = หลุด', async () => {
+  const { autoContractKind } = await import('./contracts.js');
+  // เจนจากแม่แบบ: จ้างผลิตกดไม่ได้ ⇒ ไม่มีอะไรให้เลือก
+  assert.equal(autoContractKind([], ''), '');
+  // สลับเป็นเอกสารภายนอก: เหลือจ้างผลิตแผ่นเดียว ⇒ เลือกให้
+  assert.equal(autoContractKind(['manufacturing'], ''), 'manufacturing');
+  // สลับกลับเป็นเจน: แผ่นที่เลือกไว้กดไม่ได้แล้ว ⇒ หลุด
+  assert.equal(autoContractKind([], 'manufacturing'), '');
+  // หลายแผ่น: ไม่เดา · ค่าที่คนเลือกไว้และยังกดได้ = คงไว้
+  assert.equal(autoContractKind(['scent_design', 'service'], ''), '');
+  assert.equal(autoContractKind(['scent_design', 'service'], 'service'), 'service');
+  assert.equal(autoContractKind(['service'], 'scent_design'), 'service');
+
+  const modal = readFileSync(new URL('../../components/salesPlanning/ContractCreateModal.js', import.meta.url), 'utf8');
+  // ถามซ้ำทุกครั้งที่ชุดแผ่นที่กดได้เปลี่ยน — ไม่ใช่ครั้งเดียวตอนโหลด
+  assert.match(modal, /const enabledKindsKey = kindTiles\.filter\(\(tile\) => !tile\.disabled\)/);
+  assert.match(modal, /autoContractKind\(enabledKindsKey \? enabledKindsKey\.split\(","\) : \[\], kind\)/);
+  assert.doesNotMatch(modal, /setKind\(ready\.length === 1/, 'ตั้งตอนโหลดครั้งเดียวคือตัวบั๊ก');
+  // ที่มาของสัญญาไม่ถูกเลือกแทนคน — ค่าตั้งต้นยังเป็น generated
+  assert.match(modal, /const \[source, setSource\] = useState\("generated"\);/);
+});
+
 /* ── เลขที่สัญญามีอักษรย่อชนิด (มติผู้ใช้ 2026-08-31) ─────────────────────────
    `CT-YYMMXXXX-R` → `CT-AA-YYMMXXXX-R` — อ่านเลขแล้วรู้ว่าสัญญาอะไรโดยไม่ต้องเปิดใบ */
 test('⭐ เลขที่สัญญา CT-BB-YYMMXXXX — อักษรย่อชนิดสัญญาอยู่กลาง', () => {

@@ -243,6 +243,20 @@ const DELIVERY_TYPES = new Set(['NPD', 'RE-ORDER']);
 
 export const contractBusinessLine = (deal) => deal?.line || null;
 
+/* ── ชนิดสัญญาที่โมดัลออกสัญญาเลือกให้ (รีวิวผู้ใช้ 25/09 "สัญญา ไม่ default เลือก") ──────────
+   ⭐ **เหลือแผ่นที่กดได้แผ่นเดียว = เลือกให้เลย** (ไม่ใช่การเดา — มันคือตัวเลือกเดียวจริง ๆ) · ถามซ้ำทุกครั้งที่ชุด
+      แผ่นที่กดได้เปลี่ยน ไม่ใช่ครั้งเดียวตอนโหลด
+   🐞 ของเดิมเลือกให้ตอนโหลดเฉพาะชนิดที่ **มีแม่แบบ** ⇒ ใบสายสินค้า NPD/RE-ORDER (105 ใบ ณ 25/09) ออกได้ชนิดเดียว
+      คือ "จ้างผลิต" ซึ่งไม่มีแม่แบบ → ไม่ถูกเลือก · กด "เอกสารภายนอกใช้แทนสัญญา" แล้วแผ่นกดได้ แต่ก็ยังว่าง
+   ⚠️ ค่าที่เลือกไว้ซึ่งแผ่นของมันกลายเป็นกดไม่ได้ (สลับที่มากลับเป็น "เจนจากแม่แบบ") ต้องหลุด — ปุ่มสร้างกันไว้แล้ว
+      แต่แผ่นที่ดูเหมือนเลือกอยู่ทั้งที่กดไม่ได้คือจอที่โกหก
+   ⚠️ ไม่แตะ "ที่มาของสัญญา" — เอกสารภายนอกเป็นการตัดสินใจของคนเสมอ (ดู ContractCreateModal) */
+export function autoContractKind(enabledKinds = [], current = '') {
+  const enabled = (enabledKinds || []).filter(Boolean);
+  if (current && enabled.includes(current)) return current;
+  return enabled.length === 1 ? enabled[0] : '';
+}
+
 export function contractKindsForDeal(deal) {
   const type = dealTypeOf(deal);
   const line = contractBusinessLine(deal);
