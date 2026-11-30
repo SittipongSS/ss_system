@@ -81,6 +81,16 @@ export function teamNameOf(names, code) {
   return names?.get?.(code) || code;
 }
 
+/* ป้ายทีมของ **คน** — ทุกทีมที่สังกัด ทีมหลักขึ้นก่อน (มติเจ้าของ 30/11/2026)
+   `codes` = ผลของ `userTeamsPrimaryFirst(user)` · `nameOf` = ตัวแปลรหัส → ชื่อของฝั่งนั้น
+   (เซิร์ฟเวอร์ `teamNameOf` + ทะเบียนสด · จอ `salesTeamLabel` + แคช)
+   ⚠️ คั่นด้วยจุลภาค ไม่ใช่ " · " — ทั้งระบบใช้ " · " เป็นตัวคั่น "รหัส · ชื่อ" ⇒ "ODM · SV"
+      อ่านได้ว่าทีมเดียวชื่อ SV (บทเรียนเดียวกับโมดัลย้ายทีม 07/09)
+   ⚠️ ทีมของ **งาน** (ดีล/คำร้อง/เป้า/ใบสั่งขาย) มีทีมเดียวเสมอ ห้ามใช้ตัวนี้ */
+export function teamListLabel(codes, nameOf = (code) => code) {
+  return (codes || []).filter(Boolean).map((code) => nameOf(code)).join(', ');
+}
+
 export function teamHref(department, code) {
   const base = teamsBasePath(department);
   return base && code ? `${base}/${encodeURIComponent(code)}` : null;

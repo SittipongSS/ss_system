@@ -12,7 +12,8 @@ import { fetchInChunks } from '@/lib/supabaseInChunks';
 import { buildForecastReportBuffer, forecastReportDisposition } from '@/lib/sales/forecastReportWorkbook';
 import { businessDate } from '@/lib/businessDate';
 import { loadTeamNames } from '@/lib/master/teamsRepo';
-import { teamNameOf } from '@/lib/master/teams';
+import { teamListLabel, teamNameOf } from '@/lib/master/teams';
+import { userTeams, userTeamsPrimaryFirst } from '@/lib/permissions';
 import { reportQuotationIdOf } from '@/lib/sales/reportQuotation';
 import { businessDayKey } from '@/lib/datePeriods';
 import { parseReportPeriodParams, reportPeriodLabel } from '@/lib/sales/reportPeriod';
@@ -242,7 +243,11 @@ export const GET = withUser(async ({ user, supabase, req }) => {
   const scopeLabel = salesPlanningViewScope(user.role) === 'all'
     ? 'ทั้งบริษัท'
     // ไม่มีทีม = ขอบเขตพิสูจน์ไม่ได้ ⇒ เขียนตรง ๆ ดีกว่าโชว์ "ทีม —" ที่อ่านเหมือนทีมชื่อขีด
-    : (user.team ? `ทีม ${teamNameOf(teamNames, user.team)}` : 'เฉพาะที่มองเห็น (ไม่ระบุทีม)');
+    /* คนหลายทีมเห็นดีลของทุกทีมที่สังกัด (inSalesViewScope ใช้ชุดทีม) ⇒ หัวไฟล์ต้องบอกครบทุกทีม
+       🐞 เดิมเขียนแค่ทีมหลัก ทั้งที่แถวในไฟล์มาจากสองทีม (มติเจ้าของ 30/11/2026) */
+    : (userTeams(user).length
+      ? `ทีม ${teamListLabel(userTeamsPrimaryFirst(user), (code) => teamNameOf(teamNames, code))}`
+      : 'เฉพาะที่มองเห็น (ไม่ระบุทีม)');
   /* คอลัมน์กริด = **เฉพาะเดือนของงวด** บนแกนที่เลือก (ทั้งปี = 12 เดือนเสมอ ให้ไฟล์แต่ละรอบวางเทียบกันได้)
      ดีลเข้าไฟล์ด้วยแกนเดียวกับคอลัมน์ ⇒ แถวที่ลงช่องเดือนได้มีเดือนอยู่ในงวดเสมอ · ไม่ระบุงวด = เดือนที่มีจริง */
   const gridMonths = period ? period.months : monthsInRows(rows);

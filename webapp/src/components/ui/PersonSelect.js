@@ -5,7 +5,7 @@
 // เพราะนามสกุลไม่เคยอยู่ในหน้าจอเลย และคนชื่อต้นเหมือนกัน+อักษรนามสกุลเดียวกัน
 // จะแยกกันไม่ออก. ที่นี่จึงโชว์ชื่อเต็ม และค้นได้ทั้งชื่อ นามสกุล ทีม และอีเมล
 import SearchableSelect from "@/components/ui/SearchableSelect";
-import { teamLabelNow } from "@/lib/master/salesTeamRegistry";
+import { personTeamsLabel, teamLabelNow } from "@/lib/master/salesTeamRegistry";
 import { DEPARTMENT_LABELS, userTeams } from "@/lib/permissions";
 
 // ⭐ ชื่อที่ตัวเลือกนี้เขียนลง DB กับตัวจับคู่กลับเป็น id ต้องใช้กฎเดียวกันเสมอ
@@ -20,8 +20,9 @@ export const personSearchText = (u) =>
     .filter(Boolean).join(" ");
 
 // คนอยู่ได้หลายทีม ⇒ โชว์ครบ ไม่งั้นพิมพ์ชื่อทีมรองแล้วเจอคน แต่บรรทัดใต้ชื่อบอกอีกทีม
+// ป้ายตัวกลางเดียวกับทั้งระบบ (ทีมหลักขึ้นก่อน · คั่นจุลภาค — มติเจ้าของ 30/11/2026)
 const personMeta = (u) => [
-  userTeams(u).map((t) => teamLabelNow(t)).join(" + ") || null,
+  personTeamsLabel(u) || null,
   u?.department ? (DEPARTMENT_LABELS[u.department] || u.department) : null,
 ].filter(Boolean).join(" · ");
 
