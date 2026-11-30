@@ -18,6 +18,7 @@ import { DEAL_HOLDER_ROLES, userTeams } from "@/lib/permissions";
 import { PROJECT_PEOPLE_ROLES } from "@/lib/pm/projectPeople";
 import { STAGE_LABELS } from "@/lib/salesPlanning";
 import { LEAD_STATUS_LABELS } from "@/lib/sales/leads";
+import { teamLabelNow } from "@/lib/master/salesTeamRegistry";
 import { contractStatusLabel } from "@/lib/sales/contracts";
 import { fmtDateTime, fmtMoney, NA, naText } from "@/lib/format";
 import styles from "./handover.module.css";
@@ -50,7 +51,7 @@ export function useHandoverPeople(directory = [], { excludeId = null } = {}) {
 
 /** ช่องเลือกของหนึ่งแถว (หรือแถบส่งหลายแถว) */
 export function HandoverPick({ pick, onChange, people, withRoles = true, keepRoles = false, current = {} }) {
-  const teamOptions = people.teams.map((t) => ({ value: t, label: t }));
+  const teamOptions = people.teams.map((t) => ({ value: t, label: teamLabelNow(t) }));
   return (
     <div className={styles.pick}>
       <div className={styles.pickLine}>

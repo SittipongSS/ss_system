@@ -13,6 +13,7 @@ import { apiJson } from "@/lib/apiFetch";
 import usePeopleDirectory from "@/lib/usePeopleDirectory";
 import { contractStatusLabel } from "@/lib/sales/contracts";
 import { naText } from "@/lib/format";
+import { teamLabelNow } from "@/lib/master/salesTeamRegistry";
 import { HandoverPick, handoverItem, useHandoverPeople } from "./HandoverTable";
 import styles from "./handover.module.css";
 
@@ -113,7 +114,7 @@ export default function HandoverDealDialog({ open, dealId, onClose, onDone, onTo
           <div className={styles.context}>
             <strong>{deal.title || deal.code}</strong>
             <span>เจ้าของตอนนี้ <strong>{fromName}</strong></span>
-            <span>ทีม {naText(deal.team)}</span>
+            <span>ทีม {deal.team ? teamLabelNow(deal.team) : naText(deal.team)}</span>
             {deal.reasons?.length ? <span>งานที่ค้าง: {deal.reasons.map((r) => r.label).join(" · ")}</span> : null}
           </div>
 
