@@ -21,8 +21,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cachedFetchJson, dropCache } from "@/lib/apiCache";
 import useRevalidateOnFocus from "@/lib/ui/useRevalidateOnFocus";
-import { TEAMS } from "@/lib/permissions";
-import { teamNameOf } from "@/lib/master/teams";
+import { TEAMS, userTeamsPrimaryFirst } from "@/lib/permissions";
+import { teamListLabel, teamNameOf } from "@/lib/master/teams";
 
 /* ค่าสำรองของเฟรมแรก — **รหัสล้วน ไม่ใช่ชื่อ** (ดูเหตุผลหัวไฟล์)
    ชื่อจึงเท่ากับรหัสจนกว่าทะเบียนจะมาถึง แล้วสลับเป็นชื่อจริงเอง */
@@ -87,6 +87,14 @@ export function salesTeamLabel(rows, code) {
    จนกว่าจะมีอย่างอื่นบังคับให้เรนเดอร์ใหม่ */
 export function teamLabelNow(code) {
   return salesTeamLabel(lastGood, code);
+}
+
+/* ป้ายทีมข้างชื่อ **คน** บนจอ — ทุกทีม ทีมหลักขึ้นก่อน ชื่อจริงจากทะเบียน คั่นจุลภาค
+   (มติเจ้าของ 30/11/2026 · กติกาอยู่ที่ `teamListLabel`) · ไม่มีทีม = "" (ผู้เรียกใส่ naText เอง)
+   `rows` = ทะเบียนที่จอถืออยู่ (`useSalesTeams()`) · ไม่ส่ง = สแนปช็อตล่าสุดแบบ `teamLabelNow`
+   ⚠️ ทีมของ **งาน** (deal.team ฯลฯ) มีทีมเดียว ใช้ `salesTeamLabel`/`teamLabelNow` ไม่ใช่ตัวนี้ */
+export function personTeamsLabel(person, rows = lastGood) {
+  return teamListLabel(userTeamsPrimaryFirst(person), (code) => salesTeamLabel(rows, code));
 }
 
 /* Hook สำหรับจอ — คืนค่าสำรองทันทีในรอบแรก แล้วสลับเป็นของจริงเมื่อโหลดเสร็จ

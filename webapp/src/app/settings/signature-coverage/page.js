@@ -1,6 +1,6 @@
 "use client";
 import { TableScroll } from "@/components/ui/Table";
-import { teamLabelNow } from "@/lib/master/salesTeamRegistry";
+import { personTeamsLabel } from "@/lib/master/salesTeamRegistry";
 // รายงานความพร้อมลายเซ็นอิเล็กทรอนิกส์ (Phase 5B go-live gate)
 //
 // mig 0125 บังคับว่าผู้อนุมัติต้องมีลายเซ็นในบัญชีก่อน ไม่งั้นอนุมัติใบเสนอราคา/SO ไม่ได้ (409)
@@ -92,7 +92,7 @@ export default function SignatureCoveragePage() {
   const sort = useSortableTable(filtered, {
     name: (r) => r.name || "",
     role: (r) => r.role || "",
-    team: (r) => r.team || "",
+    team: (r) => personTeamsLabel(r),
     openDeals: (r) => r.openDeals,
     pendingQuotations: (r) => r.pendingQuotations,
     submittableDocs: (r) => r.submittableDocs || 0,
@@ -206,7 +206,8 @@ export default function SignatureCoveragePage() {
                         {row.email && <div style={{ color: "var(--text-3)", fontSize: "var(--fs-5)" }}>{row.email}</div>}
                       </td>
                       <td>{ROLE_LABELS[row.role] || row.role}</td>
-                      <td>{row.team ? teamLabelNow(row.team) : naText(null)}</td>
+                      {/* คนหลายทีม = ทุกทีม ทีมหลักขึ้นก่อน (มติเจ้าของ 30/11/2026) */}
+                      <td>{naText(personTeamsLabel(row) || null)}</td>
                       <td style={{ textAlign: "right" }}>{naText(row.openDeals)}</td>
                       <td style={{ textAlign: "right", fontWeight: row.pendingQuotations && !row.hasSignature ? 700 : 400, color: row.pendingQuotations && !row.hasSignature ? "var(--red)" : undefined }}>
                         {naText(row.pendingQuotations)}

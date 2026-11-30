@@ -27,6 +27,7 @@ import { ppcOf, casesText, displayQty, counterpartText } from "@/lib/sahamit/uni
 import RoundComparison from "@/components/sahamit/RoundComparison";
 import { useCan } from "@/lib/roleContext";
 import { businessDate } from "@/lib/businessDate";
+import { personTeamsLabel } from "@/lib/master/salesTeamRegistry";
 
 const TABS = [
   { key: "overview", label: "รายการสินค้า" },
@@ -806,7 +807,8 @@ function ForecastPageInner() {
             <Select className="premium-select" value={dealOwnerId} onChange={(e) => setDealOwnerId(e.target.value)}>
               {/* "ไม่มี AE" เป็นคำตอบได้เฉพาะตอนรายชื่อมาถึงแล้ว — ล้ม/ยังโหลดต้องพูดตามจริง */}
               {!aeList.length && <option value="">{usersLoaded ? "— ไม่มี AE —" : usersFailed ? "— ดึงรายชื่อ AE ไม่ได้ —" : "กำลังโหลดรายชื่อ AE…"}</option>}
-              {aeList.map((u) => <option key={u.id} value={u.id}>{u.name}{u.team ? ` (${u.team})` : ""}</option>)}
+              {/* ทีมของคน = ทุกทีม ทีมหลักขึ้นก่อน (มติเจ้าของ 30/11/2026) — AE ที่อยู่ KA เป็นทีมรองเดิมขึ้นแค่ทีมหลัก */}
+              {aeList.map((u) => <option key={u.id} value={u.id}>{u.name}{personTeamsLabel(u) ? ` (${personTeamsLabel(u)})` : ""}</option>)}
             </Select>
           </label>
 

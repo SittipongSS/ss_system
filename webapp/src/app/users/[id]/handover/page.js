@@ -13,12 +13,14 @@ import { accessState } from "@/lib/accessGate";
 import { useCan, useRole } from "@/lib/roleContext";
 import { ROLE_LABELS } from "@/lib/permissions";
 import usePeopleDirectory from "@/lib/usePeopleDirectory";
+import { personTeamsLabel, useSalesTeams } from "@/lib/master/salesTeamRegistry";
 
 export default function UserHandoverPage({ params }) {
   const { id } = use(params);
   const role = useRole();
   const canManage = useCan("users:manage");
   const directory = usePeopleDirectory();
+  const teamRegistry = useSalesTeams();
   const from = useMemo(() => directory.find((u) => String(u.id) === String(id)) || null, [directory, id]);
 
   const gate = accessState(role, canManage);
@@ -27,7 +29,9 @@ export default function UserHandoverPage({ params }) {
     return <AccessDenied icon={<ArrowRightLeft size={22} />} title="โอนงานพนักงาน" message="หน้านี้สำหรับผู้ดูแลระบบเท่านั้น" back={{ href: "/users", label: "จัดการผู้ใช้งาน" }} />;
   }
   const fromName = from?.name || "ผู้ใช้";
-  const roleText = from ? [ROLE_LABELS[from.role] || from.role, from.team ? `ทีม ${from.team}` : ""].filter(Boolean).join(" · ") : "";
+  /* คนหลายทีม = ทุกทีม ทีมหลักขึ้นก่อน ชื่อจริงจากทะเบียน (มติเจ้าของ 30/11/2026 · เดิมรหัสทีมหลักตัวเดียว) */
+  const fromTeams = from ? personTeamsLabel(from, teamRegistry) : "";
+  const roleText = from ? [ROLE_LABELS[from.role] || from.role, fromTeams ? `ทีม ${fromTeams}` : ""].filter(Boolean).join(" · ") : "";
   return (
     <Workspace
       icon={<ArrowRightLeft size={22} />}

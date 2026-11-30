@@ -77,6 +77,7 @@ import { DEAL_DELETE_LEAD_NOTE, LEAD_RELEASE_NOTE, canLinkLeadRole, dealLeadLink
 import { LEAD_CHANNEL_LABELS, LEAD_STATUS_COLORS, LEAD_STATUS_LABELS } from "@/lib/sales/leads";
 import DealLeadLinkModal from "@/components/salesPlanning/DealLeadLinkModal";
 import LeadSourcePicker from "@/components/salesPlanning/LeadSourcePicker";
+import { teamLabelNow } from "@/lib/master/salesTeamRegistry";
 
 // ข้อความอธิบาย drift แต่ละรายการ (FC รอบล่าสุดต่างจากตอน map)
 function driftText(it) {
@@ -910,7 +911,9 @@ export default function DealOverviewPage() {
             actions={headerRight}
             facts={[
               { icon: UserRound, label: "ผู้ดูแล (AE)", value: naText(ownerName) },
-              { icon: Users, label: "ทีม", value: naText(deal.team) },
+              /* ทีมของ **ดีล** (ยอดนับเข้าทีมนี้ทีมเดียว) ไม่ใช่ทีมของ AE — ป้ายบอกตรง ๆ แบบเดียวกับชิปบนการ์ดลูกค้า
+                 (มติเจ้าของ 30/11/2026) · ชื่อจริงจากทะเบียน */
+              { icon: Users, label: "ทีมของดีล", value: naText(deal.team ? teamLabelNow(deal.team) : null) },
               { icon: Circle, label: "เดือน Forecast", value: naText(deal.forecastMonth) },
               { icon: Trophy, label: "ประเภท / โอกาส", value: `${dealTypeOf(deal)}${!alreadyWon && deal.stage !== "lost" ? ` · FC ${snapForecastLevel(deal.probability)}%` : ""}` },
             ]}
@@ -959,7 +962,10 @@ export default function DealOverviewPage() {
               eyebrow="ลูกค้าและเจ้าของดีล"
               title={deal.customerName || deal.customer?.name || "ยังไม่ผูกลูกค้า"}
               subtitle={(dealBrand.en || dealBrand.th) ? `แบรนด์ ${dealBrand.en || dealBrand.th}` : "ยังไม่ระบุแบรนด์"}
-              badges={<>{deal.team && <span className="ui-badge">ทีม {deal.team}</span>}{ownerName && <span className="ui-badge" style={{ color: "var(--accent)" }}>{ownerName}</span>}</>}
+              /* ชิปทีม = **ทีมของดีล** (ยอดใบนี้นับเข้าทีมนี้ทีมเดียว — ADR 0015) ไม่ใช่ทีมของเจ้าของดีล
+                 🐞 เดิมเขียน "ทีม SV" ติดชิปชื่อเจ้าของ ⇒ อ่านเป็นทีมของคน · คนที่อยู่หลายทีมเลยดูเหมือนโชว์ทีมไม่ครบ
+                 ⇒ บอกตรง ๆ ว่าเป็นของดีล + ชื่อจริงจากทะเบียน (มติเจ้าของ 30/11/2026) */
+              badges={<>{deal.team && <span className="ui-badge">ดีลของทีม {teamLabelNow(deal.team)}</span>}{ownerName && <span className="ui-badge" style={{ color: "var(--accent)" }}>{ownerName}</span>}</>}
               facts={[
                 { label: "ประเภทดีล", value: DEAL_TYPE_LABELS[dealTypeOf(deal)] || dealTypeOf(deal) },
                 { label: "Forecast", value: naText(deal.forecastMonth) },

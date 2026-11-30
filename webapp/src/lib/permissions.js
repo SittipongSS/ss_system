@@ -495,6 +495,15 @@ export function primaryTeam(user) {
   return user?.team || userTeams(user)[0] || null;
 }
 
+// ทุกทีมที่คนนี้สังกัด เรียงทีมหลักขึ้นก่อน — ใช้กับ "ป้ายทีมข้างชื่อคน" เท่านั้น
+// (มติเจ้าของ 30/11/2026: คนหลายทีมต้องเห็นครบทุกทีมทั้งระบบ ไม่ใช่แค่ทีมหลัก)
+// ⚠️ ด่านสิทธิ์ใช้ hasTeam/inScope · ทีมของงานใหม่ใช้ attributionTeam · ตัวนี้เป็นแค่ลำดับการโชว์
+export function userTeamsPrimaryFirst(user) {
+  const all = userTeams(user);
+  const main = primaryTeam(user);
+  return main ? [main, ...all.filter((t) => t !== main)] : all;
+}
+
 // ผู้ใช้คนนี้อยู่ในทีมนั้นไหม — `team` รับได้ทั้งทีมเดียวและอาร์เรย์
 // (ปลายทางบางที่ก็เป็นคนที่อยู่หลายทีมเหมือนกัน เช่น "ทีมของคนที่รับผิดชอบงาน")
 export function hasTeam(user, team) {
