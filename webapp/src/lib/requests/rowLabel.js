@@ -30,6 +30,16 @@ export function requestedLabel(label, categoryCode = null) {
 }
 
 /**
+ * ส่วน "หมวด" ของป้ายสิ่งที่ขอ (ก่อนตัวคั่นตัวแรก) — ทางถอยของแถวที่ไม่มี `categoryCode` บนแถว
+ * ป้ายไม่มีตัวคั่น = ไม่รู้ว่าส่วนไหนคือหมวด ⇒ `''` (ห้ามเดา)
+ */
+export function requestedType(label, categoryCode = null) {
+  const base = requestedLabel(label, categoryCode);
+  const sep = base.indexOf(SEP);
+  return sep === -1 ? '' : base.slice(0, sep).trim();
+}
+
+/**
  * ป้ายสิ่งที่ขอของแถวพัฒนาสูตร ประกอบจาก **กลิ่นในทะเบียนสด** — ป้ายเก่าแช่รหัสกลิ่นตอนเปิดใบ (เคยเป็น "-") ·
  * ส่วนหมวดยังมาจากป้าย (ชื่อหมวดไม่ได้อยู่บนแถว) · ไม่มีกลิ่นสดหรือป้ายไม่มีตัวคั่น = ใช้ป้ายที่ตัดหางแล้ว
  */
