@@ -5,7 +5,7 @@ import { apiJson } from "@/lib/apiFetch";
 import PersonSelect from "@/components/ui/PersonSelect";
 import usePeopleDirectory from "@/lib/usePeopleDirectory";
 import { PROJECT_PEOPLE_ROLES } from "@/lib/pm/projectPeople";
-import { activeSalesTeams, salesTeamLabel, useSalesTeams } from "@/lib/master/salesTeamRegistry";
+import { activeSalesTeams, personTeamsLabel, salesTeamLabel, useSalesTeams } from "@/lib/master/salesTeamRegistry";
 import DealValueLines from "@/components/salesPlanning/DealValueLines";
 import OptionTiles from "@/components/ui/OptionTiles";
 import BusinessLineSelect from "@/components/ui/BusinessLineSelect";
@@ -165,26 +165,25 @@ export default function DealFormFields({
       {lockedOwner ? (
         <>
           <div className="deal-derived">
-            {lockedOwner.name}{lockedOwner.team ? ` · ทีม ${lockedOwner.team}` : ""}
+            {/* คนหลายทีม = โชว์ครบทุกทีม ทีมหลักขึ้นก่อน (มติเจ้าของ 30/11/2026) — ทีมที่ดีลใบนี้จะนับเข้า
+                เลือกที่ช่อง "ทีมเจ้าของงาน" ข้างล่าง ไม่ใช่ป้ายนี้ */}
+            {lockedOwner.name}{personTeamsLabel(lockedOwner) ? ` · ทีม ${personTeamsLabel(lockedOwner)}` : ""}
           </div>
           <small>ดีลเป็นหน้าที่ของ AE / Senior AE — ใบนี้อยู่ในความรับผิดชอบของคุณ</small>
         </>
       ) : (
         <>
-          <SearchableSelect
-            entity="person"
+          {/* ช่องเลือกคนตัวกลาง (PersonSelect) — บรรทัดใต้ชื่อโชว์ **ทุกทีม** ของคนนั้น ทีมหลักขึ้นก่อน
+              🐞 เดิมพิมพ์ `ชื่อ · ทีมหลัก` เอง ⇒ AE ที่อยู่ ODM+SV ขึ้นว่า "· ODM" ตอนกำลังเปิดดีลให้ SV
+              (มติเจ้าของ 30/11/2026) */}
+          <PersonSelect
+            users={owners}
             value={form.ownerId || ""}
             onChange={(ownerId) => onPatch({ ownerId })}
             disabled={alreadyWon}
+            emptyLabel="— เลือกผู้รับผิดชอบ —"
             placeholder="ค้นหาชื่อ AE..."
-            options={[
-              { value: "", label: "— เลือกผู้รับผิดชอบ —" },
-              ...owners.map((owner) => ({
-                value: owner.id,
-                label: owner.team ? `${owner.name} · ${owner.team}` : owner.name,
-                search: `${owner.name || ""} ${owner.team || ""}`,
-              })),
-            ]}
+            ariaLabel="ผู้รับผิดชอบ (AE)"
           />
           <small>ดีลเป็นหน้าที่ของ AE / Senior AE — เลือกได้เฉพาะคนในทีมของคุณ</small>
         </>

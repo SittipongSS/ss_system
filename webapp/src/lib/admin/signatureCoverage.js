@@ -22,7 +22,7 @@
 //   ⚠️ ไม่มี query ใหม่ — คอลัมน์ดีล/ใบรออนุมัติ/เอกสารรอยื่นของฝ่ายบริการเป็นขีดตามจริง
 
 import {
-  can, canUser, rolesForDepartment, SALES_MANAGER_ROLES, SALES_ROLES, SERVICE_DEPARTMENT,
+  can, canUser, rolesForDepartment, SALES_MANAGER_ROLES, SALES_ROLES, SERVICE_DEPARTMENT, userTeams,
 } from '@/lib/permissions';
 
 // ฝ่ายบริการทั้งฝ่าย — มาจากทะเบียนตำแหน่งกลาง ไม่พิมพ์รายชื่อเอง (เพิ่มตำแหน่งใหม่ในฝ่ายเมื่อไร รายงานตามไปเอง)
@@ -70,7 +70,7 @@ export function coverageSeverity(row) {
   return 'optional';
 }
 
-// users: [{ id, name, email, role, team }] จาก auth directory
+// users: [{ id, name, email, role, team, teams }] จาก auth directory
 // activeSignatureUserIds: Set ของ userId ที่มี activeVersionId
 // dealCounts / pendingCounts / submittableCounts: Map userId → number
 //   dealCounts       = ดีลเปิดที่ถือ (เส้นผู้อนุมัติ)
@@ -93,6 +93,8 @@ export function buildSignatureCoverage({
         email: user.email || null,
         role: user.role,
         team: user.team || null,
+        // ทุกทีมที่สังกัด — จอโชว์ครบ ทีมหลักขึ้นก่อน (มติเจ้าของ 30/11/2026 · คนหลายทีม)
+        teams: userTeams(user),
         hasSignature: activeSignatureUserIds.has(user.id),
         openDeals,
         pendingQuotations,
