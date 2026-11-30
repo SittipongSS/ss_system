@@ -127,11 +127,13 @@ export function canTransitionFiling(from, to) {
    อนุมัติร่างที่ยังไม่ยื่นได้ (ข้ามด่านเอกสารบังคับ) · ยื่นแทนฝ่ายขายโดยไม่ผ่านด่านเอกสาร · ตีกลับใบที่ยังไม่ยื่น ·
    ตั้งค่าที่ไม่ใช่สถานะ · เลขอนุมัติบังคับแค่ใน ApproveDialog — ยิง API ตรงอนุมัติได้โดยไม่มีเลข
    ⇒ รูปเดียวกับ FILING_TRANSITIONS: ทุกปลายทางประกาศ "มาจากไหน · ใครทำ · ต้องมีอะไร" ที่นี่ที่เดียว
-     by  SA = ฝ่ายขาย (products:edit) · RA = ฝ่าย RA (ra:approve)
+     by  SA = ฝ่ายขาย (products:edit) · RA = ฝ่าย RA (ra:approve) · รายการ = ใครในรายการก็ได้
+   ⭐ มติเจ้าของ 30/11: RA ยื่นใบร่าง/ตีกลับของฝ่ายขายเองได้ ("เพิ่มสิทธิให้ RA ยื่นเองได้") — ด่านเอกสารบังคับใน route
+      ทำงานกับ RA เหมือนฝ่ายขายทุกประการ (เดิมกัน RA เพราะ route ตรวจเอกสารเฉพาะคนถือ products:edit ⇒ RA ยื่น = ข้ามด่าน)
    ⚠️ อนุมัติแล้ว → ร่าง (ปลดอนุมัติ) ไม่อยู่ในตารางนี้ — route แยกเส้นของมันก่อนถึงตาราง (RA + เหตุผล + แจ้งเตือน)
    ⚠️ ยื่น (`pending_legal`) ผ่านตารางแล้วยังต้องผ่านด่านเอกสารบังคับใน route */
 export const REGISTRATION_TRANSITIONS = {
-  pending_legal: { by: "SA", from: ["draft", "rejected"] },
+  pending_legal: { by: ["SA", "RA"], from: ["draft", "rejected"] },
   approved: { by: "RA", from: ["pending_legal"], requires: [["approvalNumber", "เลขที่อนุมัติ"]] },
   rejected: { by: "RA", from: ["pending_legal"], requires: [["rejectionReason", "เหตุผลที่ตีกลับ"]] },
 };
@@ -145,7 +147,7 @@ export function registrationTransitionError({ from, to, caps = {}, fields = {} }
   const rule = REGISTRATION_TRANSITIONS[to];
   const label = (key) => statusMeta(key).label;
   if (!rule) return { status: 400, error: `เปลี่ยนสถานะทะเบียนเป็น "${label(to)}" ด้วยทางนี้ไม่ได้` };
-  const allowedBy = rule.by === "SA" ? caps.sales : caps.ra;
+  const allowedBy = [].concat(rule.by).some((by) => (by === "SA" ? caps.sales : caps.ra));
   if (!allowedBy) return { status: 403, error: "ไม่อนุญาตให้เปลี่ยนสถานะนี้" };
   if (!rule.from.includes(from)) {
     return {

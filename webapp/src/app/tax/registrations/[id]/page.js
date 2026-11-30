@@ -66,6 +66,8 @@ export default function RegistrationDetailPage() {
   const router = useRouter();
   const canEdit = useCan("products:edit");
   const canApprove = useCan("ra:approve");
+  // ยื่น/ส่งกลับให้ตรวจ = ฝ่ายขาย หรือ RA (มติเจ้าของ 30/11 · ตาราง REGISTRATION_TRANSITIONS.pending_legal)
+  const canSubmit = canEdit || canApprove;
 
   /* ⭐ อ่าน **ใบเดียว** พร้อมของประกอบ (สินค้า/ลูกค้า/โครงการ/ใบยื่นที่อ้างถึง)
      🐞 ของเดิมโหลดทะเบียนทั้งตารางแล้ว find(id) + โหลด /api/products (342 แถว) และ
@@ -455,14 +457,15 @@ export default function RegistrationDetailPage() {
                 ) : null}
                 primaryAction={canApprove && s.status === "pending_legal"
                   ? { id: "approve", label: "อนุมัติขึ้นทะเบียน", kind: "approve", onClick: () => setApproveOpen(true) }
-                  : canEdit && s.status === "draft"
+                  /* มติเจ้าของ 30/11: RA ยื่นใบร่าง/ตีกลับของฝ่ายขายเองได้ — ด่านเอกสารเดียวกัน (submitBlocker + server) */
+                  : canSubmit && s.status === "draft"
                     ? {
                       id: "submit", label: "ยื่นขึ้นทะเบียน", kind: "submit", icon: Send,
                       onClick: () => submitDraft().catch((error) => notifyToast.error(error.message)),
                       disabled: !!submitBlocker,
                       disabledReason: submitBlocker || undefined,
                     }
-                    : canEdit && s.status === "rejected"
+                    : canSubmit && s.status === "rejected"
                       ? {
                         id: "resubmit", label: "ส่งกลับให้ตรวจ", kind: "submit", icon: Send,
                         onClick: () => resubmit().catch((error) => notifyToast.error(error.message)),

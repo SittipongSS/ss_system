@@ -35,9 +35,11 @@ test("บัญชีที่ถูกปิดไม่ได้รับแ�
   assert.equal(n.userIds.includes("u-lg-off"), false);
 });
 
-test("คนกดเองไม่ต้องแจ้งตัวเอง", () => {
+test("คนกดเองไม่ต้องแจ้งตัวเอง · RA ยื่นใบของฝ่ายขาย = เจ้าของใบได้รู้ด้วย (มติ 30/11)", () => {
   const n = registrationNotice({ action: "submit", registration: reg, directory, actorId: "u-lg1" });
-  assert.deepEqual(n.userIds, ["u-lg2"]);
+  assert.deepEqual(n.userIds.sort(), ["u-lg2", "u-sa"]);
+  // ใบเก่าที่ไม่มีเจ้าของ = ไม่มีใครเพิ่ม
+  assert.deepEqual(registrationNotice({ action: "submit", registration: { ...reg, ownerId: null }, directory, actorId: "u-lg1" }).userIds, ["u-lg2"]);
   // ฝ่าย RA อนุมัติใบของตัวเอง (ทั้งยื่นทั้งอนุมัติ) = ไม่มีใครต้องรู้
   assert.equal(registrationNotice({
     action: "approve", registration: reg, directory, actorId: "u-sa",

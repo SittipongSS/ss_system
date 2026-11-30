@@ -294,7 +294,12 @@ export async function PATCH(request, { params }) {
   // until the required docs are present: ฉลาก/Artwork = the PRODUCT's Artwork
   // (P1 · 09/11/2026 — pinned below), AND the company map (address_map) on the
   // CUSTOMER record (shared master data — attached once, never per registration).
-  if (body.status === 'pending_legal' && (reg.status === 'draft' || reg.status === 'rejected') && can(user?.role, 'products:edit')) {
+  //
+  // ⭐ มติเจ้าของ 30/11: RA ยื่นใบของฝ่ายขายเองได้ (ตาราง REGISTRATION_TRANSITIONS) ⇒ ด่านนี้ต้องครอบ RA ด้วย
+  // 🔴 ห้ามกลับไปเช็กแค่ products:edit — RA ถือช่อง `status` ใน allowed ⇒ ลูป `updated[k] = body[k]` ข้างบนเขียน
+  //    pending_legal ให้แล้ว ถ้าด่านนี้ไม่ครอบ = RA ยื่นข้ามเอกสารบังคับ (บั๊กตรวจระบบ 26/10 ข้อ 5 กลับมา)
+  if (body.status === 'pending_legal' && (reg.status === 'draft' || reg.status === 'rejected')
+    && (can(user?.role, 'products:edit') || allowed.has('status'))) {
     /* ด่านจริงของการยื่น — query พังต้องไม่หลุดเป็น 500 เปล่า (ผู้ใช้เห็นแค่ "ยื่นไม่สำเร็จ") และทะเบียนที่หายไประหว่างทาง
        ต้องไม่กลายเป็น "กรุณาแนบเอกสารให้ครบก่อนยื่น: " ที่ไม่มีชื่อเอกสารตามหลัง · ยังปฏิเสธการยื่นเหมือนเดิมทั้งสองกรณี */
     let requirements;
