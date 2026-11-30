@@ -53,7 +53,9 @@ export function registrationNotice({ action, registration, directory, actorId, r
   const without = (ids) => [...new Set(ids.filter((id) => id && id !== actor))];
 
   if (action === 'submit') {
-    const userIds = without(approverIds(directory));
+    /* ⭐ มติเจ้าของ 30/11: RA ยื่นใบร่างของฝ่ายขายเองได้ ⇒ เจ้าของใบต้องรู้ว่าใบของตัวเองถูกยื่นแล้ว
+       (เดิมคนยื่นคือเจ้าของเสมอ จึงไม่มีใครต้องบอก) · เจ้าของยื่นเอง = `without` ตัดออกเหมือนเดิม */
+    const userIds = without([...approverIds(directory), owner]);
     if (!userIds.length) return null;
     return {
       userIds,

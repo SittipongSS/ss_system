@@ -45,8 +45,8 @@ test("ค่าที่ไม่อยู่ในตาราง (รวมร
   }
 });
 
-test("ใครทำ: RA ยื่นแทนฝ่ายขายไม่ได้ (ข้ามด่านเอกสาร) · ฝ่ายขายอนุมัติ/ตีกลับไม่ได้ (403)", () => {
-  assert.equal(registrationTransitionError({ from: "draft", to: "pending_legal", caps: RA })?.status, 403);
+test("ใครทำ: ฝ่ายขายอนุมัติ/ตีกลับไม่ได้ (403) · คนที่ไม่ใช่ทั้งสองฝ่ายยื่นไม่ได้", () => {
+  assert.equal(registrationTransitionError({ from: "draft", to: "pending_legal", caps: { sales: false, ra: false } })?.status, 403);
   assert.equal(registrationTransitionError({ from: "pending_legal", to: "approved", caps: SA, fields: { approvalNumber: "x" } })?.status, 403);
   assert.equal(registrationTransitionError({ from: "pending_legal", to: "rejected", caps: SA, fields: { rejectionReason: "x" } })?.status, 403);
 });
@@ -85,4 +85,32 @@ test("หน้าทะเบียน: ปุ่มแก้ไขยังโ
   assert.match(page, /const editAvailable = canEdit && !!s && REGISTRATION_LINK_EDITABLE_STATUSES\.includes\(s\.status\);/);
   assert.match(page, /if \(linkLocked\) \{ notifyToast\.error\(REGISTRATION_LINK_LOCKED_MESSAGE\); return; \}/);
   assert.match(page, /canEdit && s\.status !== "approved" && <ActionButton kind="edit"/, "ปุ่มต้องไม่หายตอนรอตรวจ (กติกา GatedAction)");
+});
+
+/* ⭐ มติเจ้าของ 30/11 ("เพิ่มสิทธิให้ RA ยื่นเองได้") — RA ยื่นใบร่าง/ตีกลับของฝ่ายขายได้
+   🔴 เดิมกัน RA ไว้เพราะด่านเอกสารบังคับใน route ทำงานเฉพาะคนถือ products:edit ⇒ RA ยื่น = ข้ามด่าน
+      ⇒ เปิดตารางได้ก็ต่อเมื่อด่านเอกสารครอบ RA ด้วย — เทสต์คู่นี้ต้องเดินด้วยกันเสมอ */
+test("RA ยื่นใบร่าง/ตีกลับได้ — ตารางเปิดให้ทั้งสองฝ่าย", () => {
+  assert.deepEqual([].concat(REGISTRATION_TRANSITIONS.pending_legal.by).sort(), ["RA", "SA"]);
+  assert.ok(ok({ from: "draft", to: "pending_legal", caps: RA }));
+  assert.ok(ok({ from: "rejected", to: "pending_legal", caps: RA }));
+  // อนุมัติ/ตีกลับยังเป็นของ RA ฝ่ายเดียว
+  assert.deepEqual([REGISTRATION_TRANSITIONS.approved.by, REGISTRATION_TRANSITIONS.rejected.by], ["RA", "RA"]);
+});
+
+test("route: ด่านเอกสารบังคับตอนยื่นครอบ RA (ถือช่อง status) ไม่ใช่แค่ products:edit · อยู่ก่อนเขียนแถว", () => {
+  const route = codeOnly(read("../../app/api/excise-registrations/[id]/route.js"));
+  const gate = route.match(/if \(body\.status === 'pending_legal' && \(reg\.status === 'draft' \|\| reg\.status === 'rejected'\)\s*&& \(can\(user\?\.role, 'products:edit'\) \|\| allowed\.has\('status'\)\)\) \{/);
+  assert.ok(gate, "ด่านยื่นต้องครอบทั้งฝ่ายขายและคนที่เขียน status ได้ (RA)");
+  const block = route.slice(gate.index, gate.index + 1500);
+  assert.match(block, /registrationRequirements\(supabase, id\)/);
+  assert.match(block, /if \(!ready\) \{/);
+  assert.ok(gate.index < route.indexOf(".from('excise_registrations').update("), "ด่านต้องมาก่อนเขียนแถว");
+});
+
+test("หน้าทะเบียน: ปุ่มยื่น/ส่งกลับให้ตรวจโชว์ให้ RA ด้วย และพักด้วยเหตุตัวเดียวกับฝ่ายขาย", () => {
+  const page = codeOnly(read("../../app/tax/registrations/[id]/page.js"));
+  assert.match(page, /const canSubmit = canEdit \|\| canApprove;/);
+  assert.match(page, /: canSubmit && s\.status === "draft"\s*\? \{\s*id: "submit"[\s\S]{0,260}disabled: !!submitBlocker,/);
+  assert.match(page, /: canSubmit && s\.status === "rejected"/);
 });
