@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { productDevLabel, requestedLabel } from './rowLabel.js';
+import { productDevLabel, requestedLabel, requestedType } from './rowLabel.js';
 import { fmtDate, NA } from '../format.js';
 
 test('ป้ายสิ่งที่ขอตัดหางลูกศรที่ต่อตอนส่งงาน — รวมลูกศรซ้อนจากรอบแก้', () => {
@@ -33,4 +33,12 @@ test('requestedLabel เติมรหัสหมวดหน้าป้า�
   assert.equal(requestedLabel('แชมพู · PF1 กลิ่น'), 'แชมพู · PF1 กลิ่น');
   assert.equal(requestedLabel('ขอตัวอย่าง', '01-014'), 'ขอตัวอย่าง');
   assert.equal(productDevLabel('แชมพู · -', { code: 'PF1', name: 'RAIN' }, '01-014').startsWith('01-014 แชมพู · '), true);
+});
+
+test('requestedType — ส่วนหมวดของป้ายสิ่งที่ขอ (ทางถอยของแถวที่ไม่มีรหัสหมวด) · ไม่มีตัวคั่น = ไม่เดา', () => {
+  assert.equal(requestedType('แชมพู · PF1 กลิ่น', '01-014'), '01-014 แชมพู');
+  assert.equal(requestedType('01-014 แชมพู · PF1 กลิ่น → PF1-P2', '01-014'), '01-014 แชมพู');
+  assert.equal(requestedType('แชมพู · PF1 กลิ่น'), 'แชมพู');
+  assert.equal(requestedType('ขอตัวอย่าง', '01-014'), '');
+  assert.equal(requestedType(null), '');
 });

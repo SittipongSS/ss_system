@@ -133,3 +133,23 @@ test('แถวหัวน้ำหอมที่ส่งเป็นกล�
   assert.equal(totals.delivered, 1);
   assert.equal(totals.pending, 1);
 });
+
+test('⭐ หมวดที่ขอติดไปกับแถว (30/11/2026) — กลิ่นเดียวหลายหมวด ชื่อสูตรเหมือนกันทุกแถว ต้องแยกกันด้วยหมวด', () => {
+  const scent = { id: 'SCT-9', code: 'PF900000001', name: 'TEST SCENT 01', producedAt: '2026-11-01' };
+  const formula = (id, code) => ({ id, code, name: 'TEST SCENT 01', formulaDate: '2026-11-10' });
+  const [a, b, c] = formulaDevBoard([
+    row({ id: 'A', label: 'สบู่เหลวอาบน้ำ · PF900000001 TEST SCENT 01', categoryCode: '01-013', refScent: scent,
+      producedFormulaId: 'FML-A', refFormula: formula('FML-A', 'PF900000001-P1') }),
+    row({ id: 'B', label: 'แชมพู · PF900000001 TEST SCENT 01', categoryCode: '01-014', refScent: scent,
+      producedFormulaId: 'FML-B', refFormula: formula('FML-B', 'PF900000001-P2') }),
+    // ข้อมูลเก่าไม่มีรหัสหมวดบนแถว — ถอยไปใช้ส่วนหมวดของป้าย
+    row({ id: 'C', label: 'เพอร์ฟูมโลชั่น · PF900000001 TEST SCENT 01', refScent: scent }),
+  ]);
+  // ป้ายสูตรเหมือนกันทั้งชื่อและวันที่ — ตัวแยกคือหมวด
+  assert.equal(a.registry.name, b.registry.name);
+  assert.equal(a.categoryCode, '01-013');
+  assert.equal(b.categoryCode, '01-014');
+  assert.equal(a.requestedType, '01-013 สบู่เหลวอาบน้ำ');
+  assert.equal(c.categoryCode, null);
+  assert.equal(c.requestedType, 'เพอร์ฟูมโลชั่น');
+});
