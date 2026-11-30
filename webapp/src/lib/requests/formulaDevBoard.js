@@ -18,7 +18,7 @@ import { hopLabel } from '@/lib/requests/hops';
    แค่ไหน · ประกอบที่นี่ (ตัวสร้างแถว) ไม่ใช่ใน JSX — กฎหลังบั๊กรางซ้ำ #1033 */
 import { rowIdleStamps, rowTrackSteps } from '@/lib/requests/rowTrack';
 import { reworkBriefOf } from '@/lib/requests/rework';
-import { productDevLabel } from '@/lib/requests/rowLabel';
+import { productDevLabel, requestedType } from '@/lib/requests/rowLabel';
 import { formulaLabel, scentLabel } from '@/lib/master/registryLabel';
 import { isOilScentRow } from '@/lib/requests/oilScentDelivery';
 import { formulaDevRowOrder } from '@/lib/requests/formulaDirections';
@@ -50,6 +50,11 @@ export function formulaDevBoard(items = []) {
         /* ⭐ **สิ่งที่ขอ = หมวด · กลิ่นสดจากทะเบียน** (2026-09-15 · ผู้ใช้: ตารางดูยาก) — ป้ายในฐานแช่รหัสตอนเปิดใบ/ตอนส่ง
            ("· - ชื่อกลิ่น → 6731108202601") ⇒ แถวเดียวโชว์สองรหัสของสูตรเดียว และรอบแก้ยกลูกศรของแถวต้นทางมา (`rowLabel.js`) */
         name: productDevLabel(item.label, item.refScent, item.categoryCode),
+        /* ⭐ **หมวดที่ขอ** — แถวที่ส่งแล้วโชว์เป็นบรรทัดของตัวเองใต้ชื่อสูตร (เจ้าของ 30/11/2026 "ข้อมูลไม่ครบมั้ย"):
+           ใบเดียวขอกลิ่นเดียวหลายหมวด ⇒ RD ตั้งชื่อสูตรเป็นชื่อกลิ่นเหมือนกันทุกตัว วันผลิตวันเดียวกัน แถวเลยต่างกันแค่ท้ายรหัส
+           · จอแปลงรหัสเป็น "รหัส + ชื่อ" เอง (`categoryCodeLabel`) · `requestedType` = ทางถอยของแถวที่ไม่มีรหัสหมวด (ส่วนหมวดของป้าย) */
+        categoryCode: item.categoryCode || null,
+        requestedType: requestedType(item.label, item.categoryCode) || null,
         spec: item.spec || null,
         qty: item.qty ?? null,
         unit: item.unit || null,

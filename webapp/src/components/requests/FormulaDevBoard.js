@@ -25,6 +25,8 @@ import { TableScroll } from "@/components/ui/Table";
 import RowActionMenu from "@/components/ui/RowActionMenu";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { fmtDate, fmtNumber } from "@/lib/format";
+import { categoryCodeLabel } from "@/lib/master/productCategoryOptions";
+import { useProductCategories } from "@/lib/useProductCategories";
 import styles from "./briefBoard.module.css";
 import { dueCellTracker } from "@/lib/requests/dueCell";
 
@@ -59,6 +61,8 @@ export default function FormulaDevBoard({
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
+  // ⚠️ hook ต้องอยู่ก่อน `return null` ข้างล่าง — ลำดับ hook ห้ามเปลี่ยนตามจำนวนแถว
+  const categories = useProductCategories();
   // ยังไม่มีแถว = ยังไม่มีอะไรให้สรุป
   if (!allRows.length) return null;
   const lifted = liftSharedSpec(allRows);
@@ -128,6 +132,11 @@ export default function FormulaDevBoard({
                 </>
               );
               const hasBody = !!(detail || spec || pendingNote || r.outcomeNote || r.reworkBrief || r.ingredientList);
+              /* ⭐ **หมวดที่ขอ เป็นบรรทัดใต้ชื่อสูตร** (เจ้าของ 30/11/2026 "ข้อมูลไม่ครบมั้ย") — ทับมติ 15/09 ที่ย้าย "หมวด · กลิ่น"
+                 ไปเป็น tooltip: ใบที่ขอกลิ่นเดียวหลายหมวด ชื่อสูตร (= ชื่อกลิ่น) กับวันผลิตเหมือนกันทุกแถว ⇒ แยกกันไม่ออกถ้าไม่ชี้เมาส์ ·
+                 เอาแค่หมวด (ไม่มีกลิ่น — ชื่อสูตรบอกอยู่แล้ว) จึงสั้น ไม่ตัดกลางคำ · รหัส + ชื่อเสมอ (มติ 18/11)
+                 · แถวที่ยังไม่ส่ง ชื่อแถวคือป้าย "หมวด · กลิ่น" อยู่แล้ว ไม่ต้องมีบรรทัดนี้ */
+              const category = r.registry ? (categoryCodeLabel(r.categoryCode, categories) || r.requestedType) : null;
               return (
                 <DevBoardRow
                   key={r.id}
@@ -136,10 +145,13 @@ export default function FormulaDevBoard({
                   colSpan={cols}
                   open={openRows.has(r.id)}
                   onToggle={() => toggleRow(r.id)}
-                  // สิ่งที่ขอ (หมวด · กลิ่น) ของแถวที่ส่งสูตรแล้ว — ไม่พิมพ์เป็นบรรทัดที่สาม ชี้ค้างดูได้
-                  nameTitle={r.registry ? r.name : undefined}
                   /* ⭐ direction ที่เท่าไรของชุด (ม-157) — โผล่เฉพาะชุดที่มี ≥ 2 ตัว · ป้าย "รอบแก้" ไม่ต้องแล้ว (ซ้อนใต้ตัวแม่) */
-                  nameExtra={r.direction ? <span className="ui-badge">direction {r.direction.no}</span> : null}
+                  nameExtra={(category || r.direction) ? (
+                    <>
+                      {category ? <div className={styles.note}>{category}</div> : null}
+                      {r.direction ? <span className="ui-badge">direction {r.direction.no}</span> : null}
+                    </>
+                  ) : null}
                   detail={hasBody ? body : null}
                   cells={(
                     <>
