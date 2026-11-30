@@ -8,6 +8,8 @@ import Button from "@/components/ui/Button";
 import MoneyInput from "@/components/ui/MoneyInput";
 import PersonSelect from "@/components/ui/PersonSelect";
 import { TableScroll } from "@/components/ui/Table";
+import { ListPanel } from "@/components/ui/Workspace";
+import { teamLabelNow } from "@/lib/master/salesTeamRegistry";
 import { apiJson } from "@/lib/apiFetch";
 import { fmtMoney, NA, naText } from "@/lib/format";
 import { userTeams } from "@/lib/permissions";
@@ -71,17 +73,13 @@ export default function HandoverTargets({ fromId, rows = [], holders = [], onDon
 
   const available = holders.filter((u) => !who.includes(String(u.id)));
   return (
-    <section className="ui-table-shell">
-      <header className="ui-table-header">
-        <div>
-          <h2>เป้ารายเดือนที่เหลือ</h2>
-          <p>ตั้งแต่เดือนถัดไป · เดือนที่ผ่านมาแล้วและเดือนนี้ไม่แตะ · ผลรวมแต่ละเดือนต้องเท่าเป้าเดิมพอดี</p>
-        </div>
-        <div className="ui-section-actions">
-          <Button size="sm" icon={<Equal size={14} />} disabled={!who.length} onClick={fillEven}>เกลี่ยเท่ากัน</Button>
-        </div>
-      </header>
-      <div className="ui-table-toolbar">
+    <ListPanel
+      icon={<Target size={17} aria-hidden="true" />}
+      title="เป้ารายเดือนที่เหลือ"
+      subtitle="ตั้งแต่เดือนถัดไป · เดือนที่ผ่านมาแล้วและเดือนนี้ไม่แตะ · ผลรวมแต่ละเดือนต้องเท่าเป้าเดิมพอดี"
+      count={`${rows.length} เดือน`}
+      actions={<Button size="sm" icon={<Equal size={14} />} disabled={!who.length} onClick={fillEven}>เกลี่ยเท่ากัน</Button>}
+      toolbar={(
         <div className={styles.receivers}>
           {who.map((userId) => (
             <span key={userId} className={styles.receiverTag}>
@@ -96,7 +94,8 @@ export default function HandoverTargets({ fromId, rows = [], holders = [], onDon
               onChange={(id) => { if (id) setWho((list) => [...list, String(id)]); }} />
           </div>
         </div>
-      </div>
+      )}
+    >
       <TableScroll family="list" surface="embedded">
         <table>
           <thead>
@@ -116,13 +115,13 @@ export default function HandoverTargets({ fromId, rows = [], holders = [], onDon
               return (
                 <tr key={row.id}>
                   <td>{monthLabel(row.period)}</td>
-                  <td>{naText(row.team)}</td>
+                  <td>{row.team ? teamLabelNow(row.team) : naText(row.team)}</td>
                   <td className="num">{fmtMoney(row.targetAmount)}</td>
                   {who.map((userId) => (
                     <td key={userId} className={styles.splitCell}>
                       <MoneyInput value={amountOf(row.id, userId)} aria-label={`เป้า ${monthLabel(row.period)} ของ ${byId.get(userId)?.name || ""}`}
                         onChange={(value) => setSplit((prev) => ({ ...prev, [key(row.id, userId)]: value }))} />
-                      <div className={styles.splitTeam}>ลงทีม {teamFor(userId, row.team)}</div>
+                      <div className={styles.splitTeam}>ลงทีม {teamLabelNow(teamFor(userId, row.team))}</div>
                     </td>
                   ))}
                   <td className="num">{fmtMoney(sum)}</td>
@@ -143,6 +142,6 @@ export default function HandoverTargets({ fromId, rows = [], holders = [], onDon
         </span>
         <Button tone="primary" icon={<Target size={15} />} disabled={!check.ok || busy} onClick={save}>โอนเป้า</Button>
       </div>
-    </section>
+    </ListPanel>
   );
 }
