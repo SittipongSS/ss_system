@@ -135,7 +135,7 @@ export function planImport(drafts = [], snapshot = {}) {
     if (draft.customerName) {
       const matches = customerIndex.get(nameKey(draft.customerName)) || [];
       if (matches.length === 1) [customer] = matches;
-      else if (matches.length === 0) blocking.push(`ไม่พบลูกค้า “${draft.customerName}” ในทะเบียน — สร้างลูกค้าก่อน`);
+      else if (matches.length === 0) blocking.push(`ไม่พบลูกค้า “${draft.customerName}” ในทะเบียน — ตรวจชื่อให้ตรงกับทะเบียนลูกค้า`);
       else blocking.push(`ชื่อลูกค้า “${draft.customerName}” ตรงกับทะเบียน ${matches.length} ราย — ระบุให้ชัดก่อน`);
     }
 

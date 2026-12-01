@@ -14,6 +14,8 @@ import {
   Package, RefreshCw, Copy, MessageSquare,
 } from "lucide-react";
 import Modal from "@/components/Modal";
+import GatedAction from "@/components/ui/GatedAction";
+import { masterCreateBlocker } from "@/lib/permissions";
 import AttachmentsPanel from "@/components/AttachmentsPanel";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import Select from "@/components/ui/Select";
@@ -558,9 +560,10 @@ export default function CostingDetailPage() {
                   <span style={{ fontSize: "var(--fs-5)", color: "var(--text-3)" }}>ยังไม่ผูกสินค้า (FG)</span>
                   {canEdit || ["approved", "linked"].includes(request.status) ? (
                     <>
-                      <button type="button" className="btn sm" onClick={() => registerFg(item)}>
+                      {/* ⛔ มติ 01/12/2026 ปิดเพิ่มสินค้า (FG) ใหม่ — กดแล้วบอกเหตุ · "ผูก FG เดิม" ข้าง ๆ ยังใช้ได้ */}
+                      <GatedAction size="sm" blocker={masterCreateBlocker("products")} blockerKind="info" onClick={() => registerFg(item)}>
                         ขึ้นทะเบียน FG จากรายการนี้
-                      </button>
+                      </GatedAction>
                       <button type="button" className="btn sm" disabled={saving} onClick={() => openLinkFg(item)}>
                         ผูก FG เดิม
                       </button>

@@ -8,6 +8,7 @@
 //   ไม่ใช่เด้งเป็น "ยังไม่เลือก" (อ่านผิดว่าไม่ได้ตั้ง) — เลือกตัวใหม่ทับได้
 import Link from "next/link";
 import SearchableSelect from "@/components/ui/SearchableSelect";
+import { isMasterCreateClosed } from "@/lib/permissions";
 import { lineFieldId } from "./serviceSetupDraft";
 import styles from "./ServiceSetupFields.module.css";
 
@@ -59,7 +60,9 @@ export default function ServiceFgPicker({ lineId, lineNo, value = null, fgCode =
       ) : null}
       {!list.length ? (
         <p className={styles.hint}>
-          ลูกค้ารายนี้ยังไม่มีแพ็คเกจหมวด 02-001 ระบบกระจายกลิ่น หรือ 02-037 ก้านไม้หอม (รายเดือน) ในฐานข้อมูลสินค้า — สร้าง FG แล้วให้ผู้จัดการฝ่ายขายอนุมัติก่อน ·{" "}
+          ลูกค้ารายนี้ยังไม่มีแพ็คเกจหมวด 02-001 ระบบกระจายกลิ่น หรือ 02-037 ก้านไม้หอม (รายเดือน) ในฐานข้อมูลสินค้า{" "}
+          {/* ⛔ มติ 01/12/2026 ปิดเพิ่มสินค้าใหม่ — ไม่ชวนไปสร้าง FG ที่สร้างไม่ได้แล้ว */}
+          {isMasterCreateClosed("products") ? "— ระบบนี้ปิดการเพิ่มสินค้า (FG) ใหม่แล้ว ·" : "— สร้าง FG แล้วให้ผู้จัดการฝ่ายขายอนุมัติก่อน ·"}{" "}
           <Link href="/database/products">เปิดฐานข้อมูลสินค้า</Link>
         </p>
       ) : null}

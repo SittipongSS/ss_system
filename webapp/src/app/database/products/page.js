@@ -9,7 +9,8 @@ import useStickyState from "@/lib/ui/useStickyState";
 import { Package, Plus, Search, LayoutGrid, Table2, ChevronRight, ClipboardCheck, Archive, CircleDollarSign, FileCheck2, Download, ReceiptText, Layers } from "lucide-react";
 import { apiCache } from "@/lib/apiCache";
 import { useCan, useRole, useTeam, useTeams } from "@/lib/roleContext";
-import { canApproveMasterData, isSuperuser } from "@/lib/permissions";
+import { canApproveMasterData, isSuperuser, masterCreateBlocker } from "@/lib/permissions";
+import GatedAction from "@/components/ui/GatedAction";
 import Modal from "@/components/Modal";
 import FilterPopover from "@/components/ui/FilterPopover";
 import ProductForm, { EMPTY_PRODUCT } from "@/components/database/ProductForm";
@@ -228,6 +229,13 @@ export default function ProductRegistry() {
     try { data = JSON.parse(sessionStorage.getItem("costingFgPrefill") || "null"); } catch { data = null; }
     sessionStorage.removeItem("costingFgPrefill");
     if (!data) return;
+    // ⛔ มติ 01/12/2026 ปิดเพิ่มสินค้าใหม่ — ลิงก์เก่าจากหน้าใบขอราคาผลิตไม่เปิดฟอร์มเปล่าให้กรอกเสียแรง บอกเหตุแทน
+    const createBlocked = masterCreateBlocker("products");
+    if (createBlocked) {
+      notifyToast.info(createBlocked);
+      window.history.replaceState({}, "", window.location.pathname);
+      return;
+    }
     // เติมเฉพาะช่องที่ฟอร์มสินค้ามีจริง — ชื่อสินค้าจากรายการในใบขอราคา
     // (ประกอบกลิ่นเข้าไปในชื่อถ้ามี ช่วยให้ไม่ต้องพิมพ์ซ้ำ) เซลเติมรหัส FG + ลูกค้าเอง
     const desc = [data.productDescription, data.fragranceName].filter(Boolean).join(" · ");
@@ -461,10 +469,12 @@ export default function ProductRegistry() {
       >
         ส่งออก Excel
       </Button>
+      {/* ⛔ มติเจ้าของ 01/12/2026 ปิดเพิ่มสินค้า (FG) ใหม่ทุกคน — ปุ่มยังอยู่ กดแล้วบอกเหตุ (ซ่อนเงียบ ๆ = คนถามว่าปุ่มอยู่ไหน)
+          เหตุมาจาก `masterCreateBlocker` ตัวเดียวกับที่ handler/proxy ใช้ปฏิเสธ */}
       {canEdit && (
-        <button onClick={openForm} className="btn btn-accent flex items-center gap-1.5">
+        <GatedAction blocker={masterCreateBlocker("products")} blockerKind="info" onClick={openForm} tone="accent" className="flex items-center gap-1.5">
           <Plus size={16} /> เพิ่มสินค้า
-        </button>
+        </GatedAction>
       )}
     </>
   );
