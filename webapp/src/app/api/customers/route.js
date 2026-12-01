@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { loadSalesTeamCodes } from '@/lib/master/teamsRepo';
 import { getCurrentUser } from '@/lib/authUser';
-import { canApproveMasterData, caretakerTeamsOf, hasTeam, primaryTeam, userTeams, viewScopeUser, isSuperuser } from '@/lib/permissions';
+import { canApproveMasterData, caretakerTeamsOf, hasTeam, masterCreateBlocker, primaryTeam, userTeams, viewScopeUser, isSuperuser } from '@/lib/permissions';
 import { addressesFromLegacy, legacyAddressMirror, normalizeAddresses } from '@/lib/master/addresses';
 import { customerNameError, customerNamePatch, tidyCustomerNameFields } from '@/lib/master/customerName';
 import { normalizeBrands } from '@/lib/master/brands';
@@ -109,6 +109,11 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  /* ⛔ มติเจ้าของ 01/12/2026 — ปิดการเพิ่มลูกค้าใหม่ ทุกคนรวม admin (`MASTER_CREATE_CLOSED`)
+     ซ้ำกับด่าน proxy (`closedMasterCreate`) เพราะ devBypass ข้าม proxy · เปิดคืนที่ lib/permissions.js ที่เดียว */
+  const closedReason = masterCreateBlocker('customers');
+  if (closedReason) return Response.json({ error: closedReason }, { status: 403 });
+
   const supabase = getSupabaseAdmin();
   const user = await getCurrentUser();
   const body = await request.json();

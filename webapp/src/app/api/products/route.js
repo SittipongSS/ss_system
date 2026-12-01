@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { getCurrentUser } from '@/lib/authUser';
-import { canApproveMasterData, canUser, redactProductMargin } from '@/lib/permissions';
+import { canApproveMasterData, canUser, masterCreateBlocker, redactProductMargin } from '@/lib/permissions';
 import { registrationStatusOf } from '@/lib/excise/recommendation';
 import { categoryOf, activeProductTypeError } from '@/lib/master/productTypes';
 import {
@@ -203,6 +203,12 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  /* ⛔ มติเจ้าของ 01/12/2026 — ปิดการเพิ่มสินค้า (FG) ใหม่ ทุกคนรวม admin (`MASTER_CREATE_CLOSED`)
+     ซ้ำกับด่าน proxy (`closedMasterCreate`) เพราะ devBypass ข้าม proxy · เปิดคืนที่ lib/permissions.js ที่เดียว
+     ⚠️ สินค้า 04-003 ค่าภาษีสรรพสามิตไม่ได้เกิดที่นี่ (`ensureExciseChargeProduct` insert เอง) จึงไม่โดนปิด — ตามมติ */
+  const closedReason = masterCreateBlocker('products');
+  if (closedReason) return Response.json({ error: closedReason }, { status: 403 });
+
   const supabase = getSupabaseAdmin();
   const user = await getCurrentUser();
   const body = await request.json();

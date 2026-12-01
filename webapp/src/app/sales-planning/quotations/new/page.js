@@ -27,6 +27,7 @@ import useQuoteLinePackGate, { PACK_GATE_NOTICE_PROPS } from "@/components/sales
 import { customerSelectOptions } from "@/components/master/customerOption";
 import { customerNameIn } from "@/lib/master/customerName";
 import { useCan } from "@/lib/roleContext";
+import { isMasterCreateClosed } from "@/lib/permissions";
 import { DEAL_TYPE_LABELS, dealTypeOf, quoteTotals } from "@/lib/salesPlanning";
 import { fmtDate, fmtMoney, naText, NA } from "@/lib/format";
 import {
@@ -244,7 +245,10 @@ function NewQuotationInner() {
     if (!blocked.length) {
       return search.length < 2
         ? "พิมพ์ชื่อลูกค้าเพื่อค้นหา"
-        : "ไม่พบลูกค้าชื่อนี้ในทะเบียน — ตรวจการสะกด หรือเพิ่มลูกค้าที่หน้าฐานข้อมูลลูกค้า";
+        : isMasterCreateClosed("customers")
+          // ⛔ มติ 01/12/2026 ปิดเพิ่มลูกค้าใหม่ — ไม่ชวนไปเพิ่มที่หน้าฐานข้อมูลลูกค้า
+          ? "ไม่พบลูกค้าชื่อนี้ในทะเบียน — ตรวจการสะกด (ระบบนี้ปิดการเพิ่มลูกค้าใหม่แล้ว)"
+          : "ไม่พบลูกค้าชื่อนี้ในทะเบียน — ตรวจการสะกด หรือเพิ่มลูกค้าที่หน้าฐานข้อมูลลูกค้า";
     }
     return (
       <div className={styles.blockedList}>

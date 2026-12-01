@@ -7,7 +7,8 @@ import Link from "next/link";
 import { Building2, Plus, Search, LayoutGrid, Table2, ChevronRight, ClipboardCheck, Users, Archive } from "lucide-react";
 import { apiCache } from "@/lib/apiCache";
 import { useCan, useRole, useTeam, useTeams } from "@/lib/roleContext";
-import { isSuperuser } from "@/lib/permissions";
+import { isSuperuser, masterCreateBlocker } from "@/lib/permissions";
+import GatedAction from "@/components/ui/GatedAction";
 /* ⚠️ รายชื่อทีมมาจากทะเบียนจริง (มติ 2026-09-07) — ของเดิมใช้ค่าคงที่ ⇒ ยกลูกค้าให้ทีมขาย
    ที่เพิ่งสร้างไม่ได้จากจอ ทั้งที่ API รับแล้ว */
 import { activeSalesTeams, useSalesTeams } from "@/lib/master/salesTeamRegistry";
@@ -297,10 +298,12 @@ export default function CustomerDirectory() {
         title={`ดาวน์โหลดลูกค้า ${filteredCustomers.length} รายการที่กรองอยู่เป็นไฟล์ Excel`}
         onError={(msg) => { if (msg) notifyToast.error(msg); }}
       />
+      {/* ⛔ มติเจ้าของ 01/12/2026 ปิดเพิ่มลูกค้าใหม่ทุกคน — ปุ่มยังอยู่ กดแล้วบอกเหตุ (ซ่อนเงียบ ๆ = คนถามว่าปุ่มอยู่ไหน)
+          เหตุมาจาก `masterCreateBlocker` ตัวเดียวกับที่ handler/proxy ใช้ปฏิเสธ */}
       {canEdit && (
-        <button onClick={openForm} className="btn btn-accent flex items-center gap-1.5">
+        <GatedAction blocker={masterCreateBlocker("customers")} blockerKind="info" onClick={openForm} tone="accent" className="flex items-center gap-1.5">
           <Plus size={16} /> เพิ่มลูกค้า
-        </button>
+        </GatedAction>
       )}
     </>
   );

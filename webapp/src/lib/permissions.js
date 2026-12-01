@@ -1103,6 +1103,30 @@ export function isModuleClosed(key) {
   return CLOSED_MODULES.includes(key);
 }
 
+/* ⛔ ปิด **การเพิ่ม** ลูกค้าและสินค้า (FG) ใหม่ในระบบนี้ (มติเจ้าของ 01/12/2026) — ทุกคน **รวม admin**
+   เหตุ: ERP ของอีกทีมออกเลข AR/FG ชุดเดียวกับระบบนี้ (นับต่อจากเลขสูงสุด max+1 เหมือนกัน) ⇒ สองระบบแจกเลขชนกัน
+   ⚠️ ปิดแค่ "เพิ่มแถวใหม่" — ดู/แก้/อนุมัติ/ลบ ลูกค้าและสินค้าเดิมยังทำได้ตามสิทธิ์เดิม (`customers:edit` · `products:edit`)
+   ⚠️ ด่านจริงมีสองชั้น: `proxy.js` (`closedMasterCreate` · อยู่ก่อนด่าน lockdown ที่ปล่อย admin ผ่าน)
+      และ handler `POST /api/customers` · `POST /api/products` (devBypass ข้าม proxy)
+   ⚠️ **ไม่ปิด** สินค้า 04-003 ค่าภาษีสรรพสามิตที่ระบบสร้างเองตอนออกใบเสนอราคาภาษี (`ensureExciseChargeProduct`)
+      — รหัสประกอบจากรหัส AR ของลูกค้า ไม่ใช้เลขรัน FG จึงไม่ชนกับ ERP · ปิดไปแล้วใบภาษีของลูกค้าที่ยังไม่มี 04-003 จะออกไม่ได้
+   ⚠️ ไม่ได้ลบโค้ด/ข้อมูล — เปิดคืน = เอาคีย์ออกจากลิสต์นี้ที่เดียว (ปุ่ม/ฟอร์ม/handler เดิมกลับมาครบ) */
+export const MASTER_CREATE_CLOSED = Object.freeze(['customers', 'products']);
+
+export const MASTER_CREATE_CLOSED_REASON = Object.freeze({
+  customers: 'ปิดการเพิ่มลูกค้าใหม่ในระบบนี้แล้ว — แก้ไขลูกค้าเดิมได้ตามปกติ',
+  products: 'ปิดการเพิ่มสินค้า (FG) ใหม่ในระบบนี้แล้ว — แก้ไขสินค้าเดิมได้ตามปกติ',
+});
+
+export function isMasterCreateClosed(entity) {
+  return MASTER_CREATE_CLOSED.includes(entity);
+}
+
+/** เหตุที่เพิ่มแถวใหม่ไม่ได้ (สตริงว่าง = เพิ่มได้) — ตัวเดียวที่ปุ่มบนจอและ handler ถาม */
+export function masterCreateBlocker(entity) {
+  return isMasterCreateClosed(entity) ? (MASTER_CREATE_CLOSED_REASON[entity] || 'ปิดการเพิ่มข้อมูลใหม่แล้ว') : '';
+}
+
 export function canViewProduction(user) {
   return !isModuleClosed('production') && productionViewRule(user); // มติ 2026-11-13 — ดู CLOSED_MODULES
 }

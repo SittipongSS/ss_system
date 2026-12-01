@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import { oldProjectRedirectTarget } from '@/lib/pm/oldProjectLink';
-import { CLOSED_MODULES, can, canUser, canDeleteRegistrationRole, canManageCommercialPresets, canManageDocumentStandards, canManageProductCategories, isReadOnlyObserver, isRdRole } from '@/lib/permissions';
+import { CLOSED_MODULES, MASTER_CREATE_CLOSED, can, canUser, canDeleteRegistrationRole, canManageCommercialPresets, canManageDocumentStandards, canManageProductCategories, isReadOnlyObserver, isRdRole, masterCreateBlocker } from '@/lib/permissions';
 
 // Next.js 16 renamed `middleware` -> `proxy`. Runs on the Node.js runtime.
 // Responsibilities:
@@ -143,6 +143,13 @@ export async function proxy(request) {
   const oldProjectTarget = isApi ? null : oldProjectRedirectTarget(path);
   if (user && oldProjectTarget) {
     return withRefreshedCookies(NextResponse.redirect(new URL(oldProjectTarget, request.url)));
+  }
+
+  /* ⛔ ปิดการเพิ่มลูกค้า/สินค้าใหม่ (มติเจ้าของ 01/12/2026) — อยู่ก่อนด่าน lockdown เหมือนด่านโมดูลที่ปิดด้านล่าง (ปิดรวม admin)
+     ⚠️ แยกตามเมธอดได้ — POST ที่ตัวรายการคือทางเพิ่มแถวเดียว · อ่าน/แก้/ลบของเดิมต้องเดินต่อ (ต่างจากโมดูลที่ปิดทั้งก้อน) */
+  const closedCreate = user && isApi ? closedMasterCreate(request.method, path) : null;
+  if (closedCreate) {
+    return withRefreshedCookies(NextResponse.json({ error: masterCreateBlocker(closedCreate) }, { status: 403 }));
   }
 
   /* ⛔ โมดูลที่ปิดแล้ว (มติผู้ใช้ 2026-11-13 · `CLOSED_MODULES` ใน lib/permissions.js)
@@ -327,6 +334,21 @@ const CLOSED_MODULE_PREFIXES = {
 
 export function closedModulePath(path) {
   return CLOSED_MODULES.some((key) => startsWithAny(String(path || ''), CLOSED_MODULE_PREFIXES[key] || []));
+}
+
+/* ⛔ ปิดการเพิ่มลูกค้า/สินค้าใหม่ (มติเจ้าของ 01/12/2026 · `MASTER_CREATE_CLOSED` ใน lib/permissions.js)
+   คืน entity ที่โดนปิด (`customers` | `products`) หรือ null
+   ⚠️ เฉพาะ **POST ที่ตัวรายการ** (`/api/customers` · `/api/products` + ชื่อ alias `/api/master/*`) — ทางเพิ่มแถวเดียวของสองตารางนี้
+      PATCH/DELETE ที่ `/api/X/<id>` · GET ทุกเส้น · POST เส้นลูก (เช่น `/api/products/<id>/spec`) ไม่โดน */
+const MASTER_CREATE_PATHS = { customers: '/api/customers', products: '/api/products' };
+
+export function closedMasterCreate(method, path) {
+  if (String(method || '').toUpperCase() !== 'POST') return null;
+  const normalized = normalizePath(String(path || '')).replace(/\/+$/, '');
+  for (const entity of MASTER_CREATE_CLOSED) {
+    if (normalized === MASTER_CREATE_PATHS[entity]) return entity;
+  }
+  return null;
 }
 
 export function lockedOutRedirectPath(path) {
