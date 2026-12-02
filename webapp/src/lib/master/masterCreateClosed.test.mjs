@@ -1,44 +1,55 @@
 // ⛔ มติเจ้าของ 01/12/2026 — ปิดการเพิ่มลูกค้าและสินค้า (FG) ใหม่ในระบบนี้ ทุกคนรวม admin
 // เหตุ: ERP ของอีกทีมแจกเลข AR/FG ชุดเดียวกัน ⇒ สองระบบออกเลขชนกัน
 // ปิดแค่ "เพิ่มแถวใหม่" — ดู/แก้/อนุมัติ/ลบของเดิมยังทำได้ · สินค้า 04-003 ค่าภาษีสรรพสามิตที่ระบบสร้างเองไม่ปิด
+// 🔓 02/12/2026 เจ้าของสั่งเปิดชั่วคราว ⇒ สวิตช์ว่าง · ด่านทุกชั้นยังอยู่ (เทสต์ล็อกด่านด้วยลิสต์ปิดที่ส่งเข้าไปเอง)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  MASTER_CREATE_CLOSED, isMasterCreateClosed, masterCreateBlocker,
+  MASTER_CREATE_CLOSED, MASTER_CREATE_CLOSED_REASON, MASTER_CREATE_GATED, isMasterCreateClosed, masterCreateBlocker,
 } from '@/lib/permissions';
-import { apiWriteAllowed, closedMasterCreate } from '../../proxy.js';
+import { apiWriteAllowed, closedMasterCreate, masterCreateEntity } from '../../proxy.js';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
-test('สวิตช์ปิดครอบทั้งลูกค้าและสินค้า · มีเหตุภาษาไทยให้จอและ API ใช้ตัวเดียวกัน', () => {
-  assert.deepEqual([...MASTER_CREATE_CLOSED].sort(), ['customers', 'products']);
-  assert.equal(isMasterCreateClosed('customers'), true);
-  assert.equal(isMasterCreateClosed('products'), true);
-  assert.equal(isMasterCreateClosed('scents'), false, 'กลิ่น/สูตรไม่อยู่ในมติ');
-  assert.match(masterCreateBlocker('customers'), /ปิดการเพิ่มลูกค้าใหม่/);
-  assert.match(masterCreateBlocker('products'), /ปิดการเพิ่มสินค้า/);
-  assert.equal(masterCreateBlocker('scents'), '');
+test('สวิตช์เปิดอยู่ชั่วคราว (02/12) — เพิ่มลูกค้า/สินค้าได้ · เหตุภาษาไทยยังเก็บไว้ให้ปิดกลับได้ที่สวิตช์เดียว', () => {
+  assert.deepEqual([...MASTER_CREATE_CLOSED], []);
+  for (const entity of ['customers', 'products', 'scents']) {
+    assert.equal(isMasterCreateClosed(entity), false, entity);
+    assert.equal(masterCreateBlocker(entity), '', entity);
+  }
+  assert.deepEqual([...MASTER_CREATE_GATED].sort(), ['customers', 'products']);
+  assert.match(MASTER_CREATE_CLOSED_REASON.customers, /ปิดการเพิ่มลูกค้าใหม่/);
+  assert.match(MASTER_CREATE_CLOSED_REASON.products, /ปิดการเพิ่มสินค้า/);
 });
 
-test('proxy: ปิดเฉพาะ POST ที่ตัวรายการ (รวมชื่อ alias /api/master) — แก้/ลบ/อ่าน/เส้นลูก ไม่โดน', () => {
+test('proxy: สวิตช์เปิด ⇒ POST ลูกค้า/สินค้า ผ่าน (ไม่ตอบ 403)', () => {
+  for (const path of ['/api/customers', '/api/master/customers', '/api/products', '/api/master/products']) {
+    assert.equal(closedMasterCreate('POST', path), null, path);
+  }
+});
+
+test('proxy: ตอนปิด ปิดเฉพาะ POST ที่ตัวรายการ (รวมชื่อ alias /api/master) — แก้/ลบ/อ่าน/เส้นลูก ไม่โดน', () => {
+  const closed = MASTER_CREATE_GATED;
   for (const [path, entity] of [
     ['/api/customers', 'customers'], ['/api/customers/', 'customers'], ['/api/master/customers', 'customers'],
     ['/api/products', 'products'], ['/api/products/', 'products'], ['/api/master/products', 'products'],
   ]) {
-    assert.equal(closedMasterCreate('POST', path), entity, path);
-    assert.equal(closedMasterCreate('post', path), entity, `${path} (ตัวเล็ก)`);
+    assert.equal(masterCreateEntity('POST', path), entity, path);
+    assert.equal(closedMasterCreate('POST', path, closed), entity, path);
+    assert.equal(closedMasterCreate('post', path, closed), entity, `${path} (ตัวเล็ก)`);
   }
+  assert.equal(closedMasterCreate('POST', '/api/customers', ['products']), null, 'ปิดแยกรายตัวได้');
   for (const method of ['GET', 'PATCH', 'PUT', 'DELETE']) {
-    assert.equal(closedMasterCreate(method, '/api/customers'), null, method);
-    assert.equal(closedMasterCreate(method, '/api/products'), null, method);
+    assert.equal(closedMasterCreate(method, '/api/customers', closed), null, method);
+    assert.equal(closedMasterCreate(method, '/api/products', closed), null, method);
   }
   for (const path of [
     '/api/customers/c1', '/api/customers/next-code', '/api/customers/by-tax-id', '/api/customers/c1/fg-recode',
     '/api/products/p1', '/api/products/p1/spec', '/api/products/next-code', '/api/master/products/p1',
     '/api/customersx', '/api/product-types', '/api/scents', '/api/sales-planning/quotations', '', null,
   ]) {
-    assert.equal(closedMasterCreate('POST', path), null, String(path));
+    assert.equal(closedMasterCreate('POST', path, closed), null, String(path));
   }
 });
 
