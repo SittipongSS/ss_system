@@ -342,13 +342,19 @@ export function closedModulePath(path) {
       PATCH/DELETE ที่ `/api/X/<id>` · GET ทุกเส้น · POST เส้นลูก (เช่น `/api/products/<id>/spec`) ไม่โดน */
 const MASTER_CREATE_PATHS = { customers: '/api/customers', products: '/api/products' };
 
-export function closedMasterCreate(method, path) {
+/** entity ที่เส้นนี้ "เพิ่มแถวใหม่" (ไม่สนว่าสวิตช์ปิดอยู่ไหม) — แยกไว้ให้เทสต์ล็อกการจับเส้นได้ตอนสวิตช์เปิด */
+export function masterCreateEntity(method, path) {
   if (String(method || '').toUpperCase() !== 'POST') return null;
   const normalized = normalizePath(String(path || '')).replace(/\/+$/, '');
-  for (const entity of MASTER_CREATE_CLOSED) {
-    if (normalized === MASTER_CREATE_PATHS[entity]) return entity;
+  for (const [entity, listPath] of Object.entries(MASTER_CREATE_PATHS)) {
+    if (normalized === listPath) return entity;
   }
   return null;
+}
+
+export function closedMasterCreate(method, path, closed = MASTER_CREATE_CLOSED) {
+  const entity = masterCreateEntity(method, path);
+  return entity && closed.includes(entity) ? entity : null;
 }
 
 export function lockedOutRedirectPath(path) {

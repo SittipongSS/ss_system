@@ -1110,8 +1110,11 @@ export function isModuleClosed(key) {
       และ handler `POST /api/customers` · `POST /api/products` (devBypass ข้าม proxy)
    ⚠️ **ไม่ปิด** สินค้า 04-003 ค่าภาษีสรรพสามิตที่ระบบสร้างเองตอนออกใบเสนอราคาภาษี (`ensureExciseChargeProduct`)
       — รหัสประกอบจากรหัส AR ของลูกค้า ไม่ใช้เลขรัน FG จึงไม่ชนกับ ERP · ปิดไปแล้วใบภาษีของลูกค้าที่ยังไม่มี 04-003 จะออกไม่ได้
-   ⚠️ ไม่ได้ลบโค้ด/ข้อมูล — เปิดคืน = เอาคีย์ออกจากลิสต์นี้ที่เดียว (ปุ่ม/ฟอร์ม/handler เดิมกลับมาครบ) */
-export const MASTER_CREATE_CLOSED = Object.freeze(['customers', 'products']);
+   ⚠️ ไม่ได้ลบโค้ด/ข้อมูล — เปิดคืน = เอาคีย์ออกจากลิสต์นี้ที่เดียว (ปุ่ม/ฟอร์ม/handler เดิมกลับมาครบ)
+   🔓 02/12/2026 เจ้าของสั่ง "เปิด สร้าง ลูกค้า สินค้า ใน SUK ชั่วคราว" ⇒ ลิสต์ว่าง (ด่านทุกชั้นยังอยู่)
+      ปิดกลับ = ใส่ `MASTER_CREATE_GATED` กลับเข้าลิสต์นี้ที่เดียว */
+export const MASTER_CREATE_GATED = Object.freeze(['customers', 'products']);
+export const MASTER_CREATE_CLOSED = Object.freeze([]);
 
 export const MASTER_CREATE_CLOSED_REASON = Object.freeze({
   customers: 'ปิดการเพิ่มลูกค้าใหม่ในระบบนี้แล้ว — แก้ไขลูกค้าเดิมได้ตามปกติ',
