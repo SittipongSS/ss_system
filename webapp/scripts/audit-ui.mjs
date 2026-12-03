@@ -772,8 +772,9 @@ const RAW_OPACITY_JSX_CAP = 24;
    📉 674 → 631 (2026-11-16) — ยุบโครงการ P3a: ถอดหน้าโครงการ (/sa/projects · รายละเอียด · shipment-prep) + ProjectDealsHub · DeliveriesPanel · SalesProjectCreateModal + ปุ่ม/โมดัลโครงการบนหน้า PO สหมิตร
    📉 626 → 622 (2026-11-27) — หน้าใบยื่นสรรพสามิต (เจ้าของ "ระยะห่างมันแปลกๆ"): การ์ดรายการสินค้าย้ายเป็น DetailCard + ตารางกลาง
       (padding ของ glass-panel · marginBottom หัวการ์ด · padding ราย th/td ถอดทิ้ง) + ถอดกล่องที่ห่อ AttachmentsPanel ซ้ำ
-   📉 622 → 616 (2026-11-27) — ส่งต่องานบริหารงานขาย: ถอดโมดัลโอนงานพนักงานใน /users (ย้ายเป็นหน้า /users/[id]/handover · docs/sales-handover.md) */
-const RAW_SPACING_JSX_CAP = 616;
+   📉 622 → 616 (2026-11-27) — ส่งต่องานบริหารงานขาย: ถอดโมดัลโอนงานพนักงานใน /users (ย้ายเป็นหน้า /users/[id]/handover · docs/sales-handover.md)
+   📉 616 → 615 (2026-12-03) — โมดัลสร้างดีลจาก FC สหมิตร: ถอดช่องเลือกเดือน (inline gap) · ส่วนใหม่ใช้ dealModal.module.css */
+const RAW_SPACING_JSX_CAP = 615;
 
 /* ขนาดในผิว style object — คนละเรื่องกับระยะห่าง จึงแยกเพดาน
    🪤 สเกลนี้ **ไม่มีบันไดตัวเลข** ให้ยกเข้า (ดู RAW_TAILWIND_SIZE_CAP) มีแต่ชื่อ

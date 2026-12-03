@@ -17,10 +17,13 @@ import Modal from "@/components/Modal";
 import { useApiList } from "@/lib/excise/useApiList";
 import { sourcesFailureDetail } from "@/lib/ui/loadFailure";
 import { sahamitFetch } from "@/lib/sahamit/apiClient";
-import { isSahamitDealOwner } from "@/lib/sahamit/dealOwner";
-import { deliveryBeforePo, lastDayOfMonth } from "@/lib/sahamit/dealDates";
+import { isSahamitDealOwner, SAHAMIT_DEAL_TEAM } from "@/lib/sahamit/dealOwner";
+import { deliveryBeforePo, fcCloseMonth, lastDayOfMonth } from "@/lib/sahamit/dealDates";
+import { sahamitFcProductGaps } from "@/lib/sahamit/fcDealValue";
+import useDealPeopleFields from "@/components/salesPlanning/DealPeopleFields";
+import styles from "./dealModal.module.css";
 import { forecastSelectionOf, pruneSelection } from "@/lib/sahamit/forecastSelection";
-import { fmtDate, fmtMoney, fmtNumber, NA } from "@/lib/format";
+import { fmtDate, fmtMoney, fmtNumber, NA, naText } from "@/lib/format";
 import { roundTotal, roundSkuCount, roundMatrix, compareRounds } from "@/lib/sahamit/forecastClient";
 import { productMetaText } from "@/lib/sahamit/productMeta";
 import { ppcOf, casesText, displayQty, counterpartText } from "@/lib/sahamit/units";
@@ -184,8 +187,14 @@ function ForecastPageInner() {
     : `รหัส/ชื่อที่บันทึกในรอบไม่ตรงคำค้น — ชื่อจากทะเบียนสินค้ายังค้นไม่ได้ เพราะ${productsFailed ? "ดึงรายการสินค้าไม่ได้ (ดูข้อความด้านบน)" : "รายการสินค้ายังโหลดไม่เสร็จ"}`;
   // เลือก forecast line (ราย line = สินค้า×เดือน ของรอบที่ดู) → สร้าง "1 โครงการ" เข้าแผนการขาย
   const [selectedLines, setSelectedLines] = useState(() => new Set());
-  const [dealMonth, setDealMonth] = useState(thisMonth()); // เดือนคาดได้รับ PO (Sales Forecast Month)
   const [dealOwnerId, setDealOwnerId] = useState(""); // ผู้ดูแล (AE / Senior AE ทีม KA)
+  /* AC + AE Supervisor ของดีล — ช่องชุดเดียวกับฟอร์มดีล · บังคับทั้งคู่ (มติเจ้าของ 03/12/2026 "แก้ปุ่มก่อน")
+     ไม่ล้างหลังกดสร้าง — กดสองรอบ (น้ำหอม/โลชั่น คนละ AE) มักใช้ AC/Sup ชุดเดียวกัน */
+  const [dealPeople, setDealPeople] = useState({ acOwnerId: "", aeSupervisorId: "" });
+  const { acField, supervisorField } = useDealPeopleFields({
+    acOwnerId: dealPeople.acOwnerId, aeSupervisorId: dealPeople.aeSupervisorId, team: SAHAMIT_DEAL_TEAM,
+    onPatch: (patch) => setDealPeople((prev) => ({ ...prev, ...patch })),
+  });
   const [creating, setCreating] = useState(false);
   const [dealModalOpen, setDealModalOpen] = useState(false); // modal ยืนยันสร้างแผนการขาย
 
@@ -300,15 +309,6 @@ function ForecastPageInner() {
   const openCreate = () => router.push("/sahamit/forecast/new");
   const openEdit = (r) => router.push(`/sahamit/forecast/${r.id}/edit`);
 
-  const closeMonthOptions = useMemo(() => {
-    const months = new Set([thisMonth(), ...matrix.months]);
-    const baseYear = Number(thisMonth().slice(0, 4));
-    for (let y = baseYear - 1; y <= baseYear + 2; y++) {
-      for (let m = 1; m <= 12; m++) months.add(`${y}-${String(m).padStart(2, "0")}`);
-    }
-    return [...months].sort();
-  }, [matrix.months]);
-
   // ตารางราย line: 1 แถว = 1 สินค้า × 1 เดือน × 1 จำนวน (แต่ละ line ของรอบที่เลือก)
   // เรียงตามหมวด → รหัสสินค้า → เดือน; แนบราคา/มูลค่าจาก master สำหรับสร้างโครงการ
   const lineList = useMemo(() => {
@@ -323,6 +323,8 @@ function ForecastPageInner() {
           price, amount: price == null ? null : qty * price,
           category: p?.category || missingCategory,
           mapped: mappedSet.has(String(l.id)), // มีโครงการอยู่แล้ว
+          // ทะเบียนขาดหมวด/ราคาผลิต = server ตีกลับ (แถวมูลค่าของดีลเกิดไม่ได้) — สูตรเดียวกับ route
+          gaps: productsLoaded ? sahamitFcProductGaps(p) : [],
         };
       });
     rows.sort((a, b) =>
@@ -331,7 +333,7 @@ function ForecastPageInner() {
       String(a.month).localeCompare(String(b.month)));
     return rows;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRound, productByFg, missingCategory, mappedSet, q, catSel]);
+  }, [selectedRound, productByFg, missingCategory, mappedSet, q, catSel, productsLoaded]);
 
   const lineGroups = useMemo(() => {
     const g = new Map();
@@ -369,14 +371,37 @@ function ForecastPageInner() {
   }, [selectableLines]);
 
   // สรุป line ที่เลือก (จำนวน + มูลค่าราคาผลิต) สำหรับแถบสร้างโครงการ — `ids` คือชุดที่ส่งไปสร้าง (ลูปเดียวกับตัวนับ/ยอด/ด่าน)
+  /* เดือนปิดยอด **รายบรรทัด** = เดือนรับของ − 2 · ผ่านไปแล้ว = เดือนนี้ (มติเจ้าของ 03/12/2026 · fcCloseMonth ตัวเดียวกับ server)
+     ⇒ ไม่มีช่องเลือกเดือนแล้ว · เดือนรับของที่ผ่านไปแล้ว = เดือนปิดเลยเดือนรับของ = ด่าน early (server ตีกลับ) */
+  const closeMonthOf = (r) => fcCloseMonth({ demandMonth: r.month, currentMonth: thisMonth() });
   const selection = useMemo(() => {
-    // ด่านเดือน: เดือนส่งของมาก่อนเดือนคาดได้รับ PO ⇒ วันเริ่มจะเลยวันสิ้นสุด (server ตีกลับ)
-    const isEarly = (r) => deliveryBeforePo({ poMonth: dealMonth, demandMonth: r.month });
+    const isEarly = (r) => deliveryBeforePo({ poMonth: closeMonthOf(r), demandMonth: r.month });
     return forecastSelectionOf(lineList, selectedLines, { isEarly });
-  }, [selectedLines, lineList, dealMonth]);
+  }, [selectedLines, lineList]);
+  const selectedRows = useMemo(() => {
+    const ids = new Set(selection.ids);
+    return lineList.filter((r) => ids.has(r.id));
+  }, [selection, lineList]);
+  // สรุปรายเดือนปิด — โชว์ในโมดัลก่อนกด (ดีลจะไปลงเดือนไหนเท่าไร)
+  const closeMonthSummary = useMemo(() => {
+    const byMonth = new Map();
+    for (const r of selectedRows) {
+      const month = naText(closeMonthOf(r));
+      const row = byMonth.get(month) || { month, count: 0, value: 0 };
+      row.count += 1;
+      row.value += Number(r.amount) || 0;
+      byMonth.set(month, row);
+    }
+    return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
+  }, [selectedRows]);
   const earlyReason = selection.early.length
-    ? `${selection.early.length} รายการมีเดือนส่งของก่อนเดือนคาดได้รับ PO ${dealMonth} (${[...new Set(selection.early.map((r) => String(r.month).slice(0, 7)))].sort().join(", ")}) — วันเริ่มจะเลยวันสิ้นสุด เลือกเดือนคาดได้รับ PO ใหม่ หรือเอารายการนั้นออก`
+    ? `${selection.early.length} รายการมีเดือนรับของผ่านไปแล้ว (${[...new Set(selection.early.map((r) => String(r.month).slice(0, 7)))].sort().join(", ")}) — เอารายการนั้นออก`
     : null;
+  const gapRows = selectedRows.filter((r) => r.gaps?.length);
+  const gapReason = gapRows.length
+    ? `ทะเบียนสินค้าไม่ครบ ${gapRows.length} รายการ: ${gapRows.map((r) => `${r.fgCode} (${r.gaps.join(" · ")})`).join(", ")} — แก้ที่ทะเบียนสินค้าก่อน`
+    : null;
+  const peopleReason = !dealPeople.acOwnerId || !dealPeople.aeSupervisorId ? "เลือกผู้ประสานงาน (AC) และผู้ตรวจสอบ (AE Supervisor) ก่อน" : null;
 
   const createDeal = async () => {
     if (!selectedRound || !selection.count) return;
@@ -384,16 +409,20 @@ function ForecastPageInner() {
     if (dealPaused) { notifyToast.error(dealPausedReason); return; }
     if (!dealOwnerId) { notifyToast.error("ต้องเลือกผู้ดูแล (AE)"); return; }
     if (earlyReason) { notifyToast.error(earlyReason); return; }
+    if (gapReason) { notifyToast.error(gapReason); return; }
+    if (peopleReason) { notifyToast.error(peopleReason); return; }
     setCreating(true);
     try {
       const json = await sahamitFetch(`/api/sahamit/forecast/rounds/${selectedRound.id}/create-sales-deal`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lineIds: selection.ids, forecastMonth: dealMonth, ownerId: dealOwnerId }),
+        body: JSON.stringify({ lineIds: selection.ids, ownerId: dealOwnerId, ...dealPeople }),
       });
       const skipMsg = json.skipped ? ` (ข้ามที่สร้างดีลแล้ว ${json.skipped} รายการ)` : "";
       const supMsg = json.superseded ? ` · เคลียร์ดีลรอบเก่าที่ยังไม่ปิด ${json.superseded} ดีล (FC อัพเดท)` : "";
       notifyToast.success(`สร้างดีลเข้าแผนการขายแล้ว ${json.count || 0} ดีล (1 รายการ = 1 ดีล)${skipMsg}${supMsg}`);
+      // ดีลเกิดครบแล้วแต่ไทม์ไลน์บางใบไม่ขึ้น — บอกให้ไปกดสร้างไทม์ไลน์ที่หน้าดีล (ไม่ใช่ error: กดซ้ำ = ดีลซ้ำ)
+      if (json.warnings?.length) notifyToast.error(`ดีลสร้างแล้ว แต่ ${json.warnings.length} ใบยังไม่มีไทม์ไลน์: ${json.warnings.join(" · ")}`);
       setSelectedLines(new Set());
       setDealModalOpen(false);
       reloadMapped();
@@ -812,23 +841,31 @@ function ForecastPageInner() {
             </Select>
           </label>
 
-          <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: "var(--fs-7)", color: "var(--text-2)" }}>
-            เดือนคาดได้รับ PO
-            <Select className="premium-select" value={dealMonth} onChange={(e) => setDealMonth(e.target.value)}>
-              {closeMonthOptions.map((m) => <option key={m} value={m}>{m}</option>)}
-            </Select>
-            {/* มติ 2026-10-15 — สองวันนี้ลงดีลอัตโนมัติ (lib/sahamit/dealDates) ต้องบอกก่อนกด ไม่ใช่ไปเจอทีหลังในดีล */}
-            <small className="form-note">
-              วันที่เริ่ม {fmtDate(lastDayOfMonth(dealMonth))} (วันคาดได้ PO) · วันที่สิ้นสุด = สิ้นเดือนส่งของของแต่ละรายการ
-            </small>
-          </label>
+          <div className={styles.peopleGrid}>
+            {acField}
+            {supervisorField}
+          </div>
+
+          {/* มติ 2026-10-15 + 03/12/2026 — เดือนปิด/วันของดีลลงอัตโนมัติ (lib/sahamit/dealDates) ต้องบอกก่อนกด ไม่ใช่ไปเจอทีหลังในดีล */}
+          <div className={styles.closeMonths}>
+            <span className={styles.closeMonthsTitle}>เดือนปิดยอด = เดือนรับของ − 2 (ผ่านไปแล้ว = เดือนนี้)</span>
+            {closeMonthSummary.map((row) => (
+              <div key={row.month} className={styles.closeMonthRow}>
+                <span>ปิด {row.month} · วันเริ่ม {fmtDate(lastDayOfMonth(row.month))}</span>
+                <span>{row.count} ดีล · {money(row.value)}</span>
+              </div>
+            ))}
+            <small className="form-note">วันที่สิ้นสุด = สิ้นเดือนรับของของแต่ละรายการ · ทุกดีลได้รหัส DL- หมวด แถวมูลค่า และไทม์ไลน์</small>
+          </div>
           {earlyReason && <p className="form-note">{earlyReason}</p>}
+          {gapReason && <p className="form-note">{gapReason}</p>}
 
           {/* ปุ่มสร้างพัก = บอกเหตุเสมอ (เดิมดับเงียบตอนไม่มี AE ให้เลือก) — สายที่ต้องใช้ไม่มาก่อน แล้วค่อยเรื่องผู้ดูแล */}
           {submitPausedReason && <p className="form-note">{submitPausedReason}</p>}
+          {!submitPausedReason && peopleReason && <p className="form-note">{peopleReason}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
             <button className="btn ghost" onClick={() => setDealModalOpen(false)} disabled={creating}>ยกเลิก</button>
-            <button className="btn btn-primary" onClick={createDeal} disabled={creating || dealPaused || !dealOwnerId || !selection.count}>
+            <button className="btn btn-primary" onClick={createDeal} disabled={creating || dealPaused || !dealOwnerId || !selection.count || Boolean(peopleReason || earlyReason || gapReason)}>
               <Send size={14} /> {creating ? "กำลังสร้าง..." : `สร้าง ${selection.count} ดีล`}
             </button>
           </div>

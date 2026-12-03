@@ -32,3 +32,29 @@ export function deliveryBeforePo({ poMonth, demandMonth }) {
   const demand = String(demandMonth || '').slice(0, 7);
   return MONTH.test(po) && MONTH.test(demand) && demand < po;
 }
+
+/* ── เดือนปิดยอดของดีลจาก FC (มติเจ้าของ 03/12/2026) ─────────────────────────
+   "เดือนของ FC คือเดือนที่ต้องรับของ ซึ่งเดือนที่ปิดยอดต้องลบ 2 เดือน" +
+   "ปิดเดือน 11 มันไม่ได้แล้ว … มันต้องเดือนนี้"
+   ⇒ เดือนปิด = เดือนรับของ − 2 · ถ้าเดือนนั้นผ่านไปแล้ว = เดือนนี้ (ตามปฏิทินไทย)
+   ⭐ คิด **รายบรรทัด** — FC รอบเดียวมีหลายเดือนรับของ จึงได้หลายเดือนปิดในการกดครั้งเดียว
+      (เดิมโมดัลให้เลือก "เดือนคาดได้รับ PO" เดือนเดียวทั้งชุด แล้วทุกดีลปิดเดือนเดียวกัน)
+   ⚠️ เดือนปิดใช้เป็นทั้ง `forecastMonth` · `expectedCloseDate` · `startDate` (มติ 2026-10-15 ข้างบน:
+      วันเริ่ม = วันคาดได้ PO) ⇒ เดือนรับของที่ผ่านไปแล้วได้เดือนปิด = เดือนนี้ ซึ่งมาหลังเดือนรับของ
+      ⇒ `deliveryBeforePo` ตีกลับเอง ไม่ต้องมีด่านที่สอง */
+export const FC_CLOSE_LEAD_MONTHS = 2;
+
+function shiftMonth(month, delta) {
+  const [year, mm] = month.split('-').map(Number);
+  const index = year * 12 + (mm - 1) + delta;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
+
+/** เดือนปิดยอดของบรรทัด FC — `currentMonth` = เดือนปัจจุบันตามปฏิทินไทย ("YYYY-MM") · อ่านเดือนรับของไม่ออก = null */
+export function fcCloseMonth({ demandMonth, currentMonth }) {
+  const demand = String(demandMonth || '').slice(0, 7);
+  if (!MONTH.test(demand)) return null;
+  const target = shiftMonth(demand, -FC_CLOSE_LEAD_MONTHS);
+  const current = String(currentMonth || '').slice(0, 7);
+  return MONTH.test(current) && target < current ? current : target;
+}

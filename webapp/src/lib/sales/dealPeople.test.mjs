@@ -67,8 +67,11 @@ test('route: POST บังคับเสมอ · PATCH บังคับเ�
   }
   const form = read('../../components/salesPlanning/DealFormFields.js');
   assert.match(form, /\{pairRows\(\[acField, supervisorField\]\)\}/);
-  assert.match(form, /PROJECT_PEOPLE_ROLES\.preparedBy/);
-  assert.match(form, /PROJECT_PEOPLE_ROLES\.aeSupervisor/);
+  // ช่องสองตัวยกไปเป็นตัวกลาง (03/12/2026) — ฟอร์มดีลกับโมดัลสร้างดีลจาก FC สหมิตรใช้ชุดเดียวกัน
+  assert.match(form, /useDealPeopleFields\(\{/);
+  const fields = read('../../components/salesPlanning/DealPeopleFields.js');
+  assert.match(fields, /PROJECT_PEOPLE_ROLES\.preparedBy/);
+  assert.match(fields, /PROJECT_PEOPLE_ROLES\.aeSupervisor/);
 });
 
 test('PDR: ผู้ร้องขอ AE/AC มาจากดีล · โครงการไม่มีผลแล้ว (งวด P3b-3)', () => {

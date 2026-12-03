@@ -77,7 +77,7 @@ test('🔴 M24b: pruneSelection ตัดเฉพาะที่หลุดจ
 });
 
 test('🔴 M24b: จอเรียกสูตรตัวกลางทั้งตัวนับและตัวตัด · ส่ง lineIds ชุดเดียวกับที่นับ', () => {
-  const selection = page.match(/const selection = useMemo\(\(\) => \{[\s\S]*?\}, \[selectedLines, lineList, dealMonth\]\);/)?.[0] || '';
+  const selection = page.match(/const selection = useMemo\(\(\) => \{[\s\S]*?\}, \[selectedLines, lineList\]\);/)?.[0] || '';
   assert.ok(selection, 'หาก้อน selection ไม่เจอ');
   assert.match(selection, /return forecastSelectionOf\(lineList, selectedLines, \{ isEarly \}\);/);
   assert.match(page, /setSelectedLines\(\(prev\) => pruneSelection\(prev, selectableLines\)\);\s*\}, \[selectableLines\]\);/,
