@@ -115,7 +115,10 @@ export function historicalLinesMoney(rows = [], vatRate = 0, discount = {}) {
     unitPrice: row?.unitPrice,
     discountType: lines[index].discountType,
     discountValue: lines[index].discountValue,
-  })), { vatRate, discountType, discountValue: discountType ? discount.discountValue : 0 });
+  /* ⚠️ `splitIncludedVat: false` — ใบย้อนหลังยัง **ไม่ถอด** VAT ของตัวเลือก "รวม VAT แล้ว" (VAT = 0 แบบก่อนมติ 03/12/2026)
+     เพราะ RPC create/update ของ 0374 ตรวจ `|ยอดรวม − ส่วนลด + VAT − ยอดทั้งสิ้น| ≤ 0.01` ⇒ ถอดแล้วบันทึกไม่ผ่าน
+     (`historical_so_money_mismatch`) · เจ้าของให้แยกเป็นงานถัดไป (docs/vat-included-split.md §งานถัดไป) */
+  })), { vatRate, discountType, discountValue: discountType ? discount.discountValue : 0, splitIncludedVat: false });
   return { lines, ...totals };
 }
 

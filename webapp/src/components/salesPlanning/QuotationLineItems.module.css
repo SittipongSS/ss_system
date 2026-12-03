@@ -280,6 +280,24 @@
   font-size: var(--fs-10);
 }
 
+/* ⭐ ใบ "รวม VAT แล้ว" (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md): ใต้ยอดรวมทั้งสิ้นแตกเป็น
+   "มูลค่าก่อน VAT" + "VAT 7% (รวมในราคาแล้ว)" — ลำดับเดียวกับใบพิมพ์ · สีรอง เพราะเป็นยอดรวมที่แตกให้ดู ไม่ได้บวกเพิ่ม */
+.totalBreakdown {
+  color: var(--text-2);
+  font-size: var(--fs-6);
+}
+
+/* ราคาก่อน VAT ใต้ราคา/หน่วย ของใบ "รวม VAT แล้ว" (โชว์อย่างเดียว · ยอดจริงของใบถอดจากท้ายใบ) */
+.preVatNote {
+  display: block;
+  margin-top: var(--space-0-5);
+  color: var(--text-3);
+  font-size: var(--fs-2);
+  font-weight: var(--fw-normal);
+  line-height: var(--lh-thai);
+  white-space: nowrap;
+}
+
 /* พื้น 760 ของตารางฝั่งอ่านอย่างเดียวอยู่ที่ prop `minWidth` เช่นกัน — เหตุผลเดียว
    กับ .linesTable ด้านบน (คลาสของหน้าแพ้ `.scroll table` ของ Table.module.css) */
 

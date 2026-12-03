@@ -56,7 +56,9 @@ const GOLDEN_SAVED_DISCOUNT = [
   ['amount', 39150], [null, 0], [null, 0], [null, 0],
 ];
 const GOLDEN_TOTALS_VAT7 = { subtotal: 100000660206.06, discountAmount: 900, vatAmount: 7000046151.42, totalAmount: 107000705457.48 };
-const GOLDEN_TOTALS_VAT0 = { subtotal: 100000660206.06, discountAmount: 2500016505.15, vatAmount: 0, totalAmount: 97500643700.91 };
+/* vatAmount ขยับตามมติเจ้าของ 03/12/2026 (ใบ "รวม VAT แล้ว" ถอด VAT จากยอดท้ายใบ · docs/vat-included-split.md) — เดิม 0 ·
+   ยอดอื่นทุกตัวเท่าเดิม: 97,500,643,700.91 × 7 ÷ 107 = 6,378,546,784.17 */
+const GOLDEN_TOTALS_VAT0 = { subtotal: 100000660206.06, discountAmount: 2500016505.15, vatAmount: 6378546784.17, totalAmount: 97500643700.91 };
 /* ใบย้อนหลังคิดชนิดส่วนลดที่ไม่รู้จักเป็น "ไม่ลด" ทั้งในบรรทัดและยอดรวม ⇒ ต่างจาก quoteTotals ตรงบรรทัดชนิดแปลก (4 บาท) */
 const GOLDEN_HISTORICAL = { subtotal: 100000660210.06, discountAmount: 900, vatAmount: 7000046151.7, totalAmount: 107000705461.76 };
 

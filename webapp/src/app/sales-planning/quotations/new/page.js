@@ -28,7 +28,7 @@ import { customerSelectOptions } from "@/components/master/customerOption";
 import { customerNameIn } from "@/lib/master/customerName";
 import { useCan } from "@/lib/roleContext";
 import { isMasterCreateClosed } from "@/lib/permissions";
-import { DEAL_TYPE_LABELS, dealTypeOf, quoteTotals } from "@/lib/salesPlanning";
+import { DEAL_TYPE_LABELS, dealTypeOf, quoteTotals, vatSummaryRows } from "@/lib/salesPlanning";
 import { fmtDate, fmtMoney, naText, NA } from "@/lib/format";
 import {
   customerAddresses, isBillingAddress, isShippingAddress, pickDocumentAddresses,
@@ -405,7 +405,8 @@ function NewQuotationInner() {
   const summaryRows = [
     { id: "subtotal", label: "รวมรายการ", value: packPending ? NA : fmtMoney(totals.subtotal) },
     { id: "discount", label: "ส่วนลด", value: !packPending && totals.discountAmount > 0 ? `-${fmtMoney(totals.discountAmount)}` : NA },
-    ...(vatRate > 0 ? [{ id: "vat", label: `VAT ${vatRate}%`, value: packPending ? NA : fmtMoney(totals.vatAmount) }] : []),
+    /* ⭐ "รวม VAT แล้ว" แตกเป็น มูลค่าก่อน VAT + VAT 7% (รวมในราคาแล้ว) · บวก VAT = แถวเดิม (มติเจ้าของ 03/12/2026) */
+    ...vatSummaryRows({ vatRate, ...totals }, packPending ? () => NA : fmtMoney, { vatLabel: `VAT ${vatRate}%` }),
   ];
   // เช็คลิสต์เก็บเฉพาะ "เงื่อนไขที่บล็อกการบันทึกจริง" — เดิมมีแถว "เพิ่มรายการสินค้า"
   // ที่ตัวมันเองเขียนว่ายังไม่ต้องทำก็บันทึกได้ ⇒ เป็นวงกลมว่างที่ไม่มีวันต้องติ๊ก

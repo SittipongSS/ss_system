@@ -21,6 +21,7 @@ import Workspace from "@/components/ui/Workspace";
 import { ContextCard, ContextGrid, DetailCard, DetailPageLayout } from "@/components/ui/DetailPage";
 import { DocumentControlCard, DocumentSummaryCard } from "@/components/ui/DocumentControlPanel";
 import { QuotationReadOnlyLineItems } from "@/components/salesPlanning/QuotationLineItems";
+import { vatIncludedOf, vatSummaryRows, vatTotalsRows } from "@/lib/salesPlanning";
 import SalesOrderConfirmationFields from "@/components/salesPlanning/SalesOrderConfirmationFields";
 import SalesOrderDeliveryDueField from "@/components/salesPlanning/SalesOrderDeliveryDueField";
 import useInstallmentDateMode from "@/components/salesPlanning/installmentDates/useInstallmentDateMode";
@@ -199,6 +200,10 @@ function NewSalesOrderInner() {
     vatAmount: Number(quote?.vatAmount || 0),
     totalAmount: Number(quote?.totalAmount || 0),
   }), [quote]);
+  /* ⭐ ใบ "รวม VAT แล้ว" (มติเจ้าของ 03/12/2026): ยอดของใบสั่งขายคัดจาก QT ตรง ๆ ⇒ ตัดสินจากรูปยอดแบบเดียวกับหน้าใบสั่งขาย
+     (QT ก่อนไล่แก้ที่ VAT ยังเป็น 0 = แถว "VAT 0.00" เดิม ไม่แตกยอดหลอก ๆ) */
+  const vatDoc = totals;
+  const vatRows = vatTotalsRows(vatDoc, fmtMoney);
   /* ⭐ ปรับแผนงวดตั้งแต่หน้าสร้าง (mig 0441 · มติเจ้าของ 27/11/2026 ข้อ 1) — `planDraft` null = เดินตามแผนของ QT ·
      ตัวแก้ = `QuotationInstallments` ตัวเดียวกับหน้า QT และโมดัล "ปรับแผนงวด" ของใบร่าง (กฎ AGENTS.md ฟอร์มเดียวหลายทางเรียก)
      ⭐ ตารางวันงวดข้างล่างเดินตามแผนที่ปรับทันที (วันที่กรอกไว้ติดเลขงวด) · ตรวจด้วย `orderPlanChange` ตัวเดียวกับ POST
@@ -415,7 +420,7 @@ function NewSalesOrderInner() {
         rows={[
           { id: "subtotal", label: "ยอดก่อนส่วนลด", value: fmtMoney(totals.subtotal) },
           { id: "discount", label: "ส่วนลด", value: totals.discountAmount > 0 ? `-${fmtMoney(totals.discountAmount)}` : NA },
-          { id: "vat", label: "VAT", value: fmtMoney(totals.vatAmount) },
+          ...vatSummaryRows(vatDoc, fmtMoney),
           { id: "actual", label: "Actual ก่อน VAT", value: "ยังไม่นับ" },
         ]}
       />
@@ -522,9 +527,11 @@ function NewSalesOrderInner() {
             summaryRows={[
               { id: "subtotal", label: "ยอดก่อนส่วนลด", value: fmtMoney(totals.subtotal) },
               ...(totals.discountAmount > 0 ? [{ id: "discount", label: "ส่วนลด", value: `-${fmtMoney(totals.discountAmount)}` }] : []),
-              { id: "vat", label: "VAT", value: fmtMoney(totals.vatAmount) },
+              ...vatRows.beforeTotal,
             ]}
             grandTotal={fmtMoney(totals.totalAmount)}
+            vatIncluded={vatIncludedOf(vatDoc)}
+            breakdownRows={vatRows.afterTotal}
           />
         </DetailCard>
 

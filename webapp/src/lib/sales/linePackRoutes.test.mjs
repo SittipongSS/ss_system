@@ -425,7 +425,8 @@ test('⭐ PATCH แก้แค่ VAT (ส่งบรรทัดที่เ�
     ['QTL-1', 2, 12, 3500, 69600], ['QTL-2', 1, 12, 3500, 42000], ['QTL-3', null, 3, 100, 300],
   ], 'บรรทัดที่เก็บไว้กลับไปถึง RPC พร้อมเลขแพ็คเดิม — รวมเลข 1 ที่ CHECK มองไม่เห็นว่าหาย');
   for (const row of rows) assert.equal(row.lineTotal, quoteLineNet(row).lineTotal, `${row.id}: ยอดของบรรทัด = สูตรกลางของบรรทัดนั้น`);
-  assert.deepEqual(totalsOf(run.save.p_content), { subtotal: 111900, discountAmount: 0, vatAmount: 0, totalAmount: 111900 }, 'หัวใบคิดจากบรรทัดที่มีเลขแพ็ค (ไม่ใช่ 69,900 = จำนวน × ราคา)');
+  // "รวม VAT แล้ว" = ถอด VAT 7% ออกจากยอดท้ายใบ (มติเจ้าของ 03/12/2026): 111,900 × 7 ÷ 107 = 7,320.56 · ยอดรวมไม่บวกเพิ่ม
+  assert.deepEqual(totalsOf(run.save.p_content), { subtotal: 111900, discountAmount: 0, vatAmount: 7320.56, totalAmount: 111900 }, 'หัวใบคิดจากบรรทัดที่มีเลขแพ็ค (ไม่ใช่ 69,900 = จำนวน × ราคา)');
   assert.deepEqual(totalsOf(run.save.p_content), quoteTotals(rows, { vatRate: 0 }));
   assert.equal(run.save.p_content.vatRate, 0);
   assert.equal(T.audits.length, 1, 'บันทึกสำเร็จแล้วลง audit');
@@ -537,7 +538,7 @@ test('🔴 PATCH ของใบเก่าหมวด 02-001 ที่ยั�
     ], label);
     // คีย์ packQty ของแถวที่ส่งกลับ = ตามที่ฐานคืนมา (ไม่มี / null) — ไม่มีแถวไหนได้ตัวเลข
     assert.deepEqual(run.save.p_lines.map((row) => ('packQty' in row ? row.packQty : 'ไม่มีคีย์')), Array(3).fill(packKey === undefined ? 'ไม่มีคีย์' : null), label);
-    assert.deepEqual(totalsOf(run.save.p_content), { subtotal: 111900, discountAmount: 0, vatAmount: 0, totalAmount: 111900 }, label);
+    assert.deepEqual(totalsOf(run.save.p_content), { subtotal: 111900, discountAmount: 0, vatAmount: 7320.56, totalAmount: 111900 }, label);
   }
   // (ข) ใบที่ไม่มีบรรทัดหมวด 02-001 บนโค้ดวันนี้: ผ่านเหมือนเดิม — บรรทัดกลับไปถึง RPC ตามที่เก็บ ไม่มีแถวไหนได้เลขแพ็ค
   for (const [label, packKey] of [['ก่อนรัน 0407', undefined], ['หลังรัน 0407', null]]) {

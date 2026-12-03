@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {
   buildQuotationMasterHTML,
@@ -1120,4 +1121,65 @@ test('คอลัมน์แพ็ค + ส่วนลด: ตัวแบ่
     assert.equal(itemTablesOf(buildQuotationMasterHTML(typed, { toolbar: false })).flatMap(bodyRowsOf)[1][4], 'หน่วยที่คนพิมพ์เอง');
     assert.equal(itemTextChars(buildQuotationMasterModelFromQuote(typed).lines, docLanguage), ITEM_TEXT_CHARS.packDiscount);
   }
+});
+
+/* ── ใบ "รวม VAT แล้ว" ถอดก่อน VAT ท้ายใบ (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md) ──
+   ทรงที่เจ้าของเลือก: บรรทัดรายการเหมือนเดิม (ราคารวม VAT) · ไม่มีแถว "ภาษีมูลค่าเพิ่ม 0%" · ใต้ยอดรวมทั้งสิ้นมี
+   "มูลค่าก่อน VAT" + "VAT 7% (รวมในราคาแล้ว)" · เลขบนใบบวกกันลงตัวทุกสตางค์ */
+const includedQuote = (over = {}) => ({
+  ...baseQuote([lineOf('1', { qty: 1, unitPrice: 100, lineTotal: 100 }), lineOf('2', { qty: 1, unitPrice: 100, lineTotal: 100 }), lineOf('3', { qty: 1, unitPrice: 100, lineTotal: 100 })]),
+  vatRate: 0, vatAmount: 19.63, totalAmount: 300, ...over,
+});
+const totalsOf = (html) => html.slice(html.indexOf('<section class="totals"'), html.indexOf('</section>', html.indexOf('<section class="totals"')));
+const rowTexts = (section) => [...section.matchAll(/<div[^>]*><span>([^<]*)<\/span><strong>([^<]*)<\/strong><\/div>/g)].map((m) => `${m[1]} ${m[2]}`);
+
+test('⭐ 03/12 รวม VAT แล้ว: ยอดรวม → มูลค่าก่อน VAT → VAT 7% (รวมในราคาแล้ว) · ไม่มีแถว ภาษีมูลค่าเพิ่ม 0%', () => {
+  const section = totalsOf(buildQuotationMasterHTML(includedQuote(), {}));
+  assert.deepEqual(rowTexts(section), [
+    'รวมสินค้า / บริการ 300.00',
+    'ยอดรวมทั้งสิ้น 300.00 บาท',
+    'มูลค่าก่อน VAT 280.37',
+    'VAT 7% (รวมในราคาแล้ว) 19.63',
+  ]);
+  assert.doesNotMatch(section, /ภาษีมูลค่าเพิ่ม/);
+});
+
+test('⭐ 03/12 รวม VAT แล้ว + ส่วนลดท้ายใบ: VAT ถอดจากยอดหลังหักส่วนลด · ใบอังกฤษได้ป้ายอังกฤษ', () => {
+  const quote = includedQuote({ discountValue: 30, discountAmount: 30, vatAmount: 17.66, totalAmount: 270 });
+  assert.deepEqual(rowTexts(totalsOf(buildQuotationMasterHTML(quote, {}))), [
+    'รวมสินค้า / บริการ 300.00',
+    'หัก ส่วนลด -30.00',
+    'ยอดหลังหักส่วนลด 270.00',
+    'ยอดรวมทั้งสิ้น 270.00 บาท',
+    'มูลค่าก่อน VAT 252.34',
+    'VAT 7% (รวมในราคาแล้ว) 17.66',
+  ]);
+  const en = rowTexts(totalsOf(buildQuotationMasterHTML({ ...includedQuote(), docLanguage: 'en', customerNameEn: 'Test Co', billingAddressEn: '1 Test Rd' }, {})));
+  assert.deepEqual(en.slice(-2), ['Amount before VAT 280.37', 'VAT 7% (included) 19.63']);
+});
+
+test('⭐ 03/12 ใบบวก VAT และใบรวม VAT ที่ยังไม่ได้ถอด (VAT 0 · ใบย้อนหลัง/ก่อนไล่แก้) = ทรงเดิมทุกแถว', () => {
+  const added = rowTexts(totalsOf(buildQuotationMasterHTML(baseQuote([lineOf('1')]), {})));
+  assert.deepEqual(added, ['รวมสินค้า / บริการ 1,000.00', 'ภาษีมูลค่าเพิ่ม 7% 70.00', 'ยอดรวมทั้งสิ้น 1,070.00 บาท']);
+  const unsplit = rowTexts(totalsOf(buildQuotationMasterHTML(includedQuote({ vatAmount: 0 }), {})));
+  assert.deepEqual(unsplit, ['รวมสินค้า / บริการ 300.00', 'ภาษีมูลค่าเพิ่ม 0% 0.00', 'ยอดรวมทั้งสิ้น 300.00 บาท']);
+  assert.equal(buildQuotationMasterModelFromQuote(includedQuote({ vatAmount: 0 })).vatIncluded, false);
+  assert.equal(buildQuotationMasterModelFromQuote(includedQuote()).vatIncluded, true);
+});
+
+test('⭐ 03/12 ใบสั่งขายของ QT รวม VAT แล้ว: พิมพ์ทรงเดียวกับ QT · ไม่มี QT ให้อ่านก็ดูจากรูปยอด (ไม่พิมพ์ ภาษีมูลค่าเพิ่ม 7% เหนือยอดที่ไม่ได้บวก)', () => {
+  const order = {
+    orderNumber: 'SO-0000-0001', status: 'approved', orderDate: '2026-12-03',
+    lines: includedQuote().lines, subtotal: 300, discountAmount: 0, vatAmount: 19.63, totalAmount: 300,
+  };
+  const expected = ['รวมสินค้า / บริการ 300.00', 'ยอดรวมทั้งสิ้น 300.00 บาท', 'มูลค่าก่อน VAT 280.37', 'VAT 7% (รวมในราคาแล้ว) 19.63'];
+  assert.deepEqual(rowTexts(totalsOf(buildSalesOrderPrintHTML({ ...order, quotation: { vatRate: 0 } }))), expected);
+  assert.deepEqual(rowTexts(totalsOf(buildSalesOrderPrintHTML(order))), expected, 'ไม่มี QT ต้นทาง');
+});
+
+test('⭐ 03/12 ที่จองให้บล็อกมูลค่ารวมของใบรวม VAT แล้ว (+1 แถว) — วัดด้วย Chrome แล้วจด', () => {
+  const src = readFileSync(new URL('./quotationMasterTemplate.js', import.meta.url), 'utf8');
+  assert.match(src, /const V4_TOTALS_VAT_INCLUDED = 9;/);
+  assert.match(src, /const V4_TOTALS_VAT_INCLUDED_WITH_DISCOUNT_ROWS = 12;/);
+  assert.match(src, /const totalsReserve = v4TotalsReserve\(discountAmount, vatIncluded\);/, 'ใบจริงจองตามทรงที่วาด');
 });

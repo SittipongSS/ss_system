@@ -10,7 +10,7 @@ import { paymentScheduleRows } from '@/lib/sales/paymentPlan';
 import { lineNoteFor } from '@/lib/sales/quoteLines';
 import { packFactorOf, packLineUnit } from '@/lib/sales/linePacks';
 import { hasPackColumn, linePackQty } from '@/lib/sales/linePackView';
-import { dealTypeOf } from '@/lib/salesPlanning';
+import { INCLUDED_VAT_LABEL, PRE_VAT_LABEL, dealTypeOf, vatIncludedOf } from '@/lib/salesPlanning';
 import { isExciseOrder } from '@/lib/sales/historicalOrders';
 import {
   DEFAULT_NUMBERING_PATTERNS,
@@ -131,6 +131,9 @@ const DOC_LABEL_PAIRS = Object.freeze({
   afterDiscount: ['ยอดหลังหักส่วนลด', 'Net After Discount'],
   vat: ['ภาษีมูลค่าเพิ่ม', 'VAT'],
   grandTotal: ['ยอดรวมทั้งสิ้น', 'Grand Total'],
+  // ใบ "รวม VAT แล้ว" — สองแถวใต้ยอดรวมทั้งสิ้น (มติเจ้าของ 03/12/2026) · คำไทยตัวเดียวกับจอ (salesPlanning.js)
+  preVat: [PRE_VAT_LABEL, 'Amount before VAT'],
+  vatIncluded: [INCLUDED_VAT_LABEL, 'VAT 7% (included)'],
   currency: ['บาท', 'THB'],
   // งวดชำระ + เงื่อนไข
   paymentSchedule: ['งวดชำระเงิน', 'PAYMENT SCHEDULE'],
@@ -595,6 +598,12 @@ const V4_BANNER = 1; // ป้าย "รายการต่อ" 19px
    บรรทัดตัวอักษรวัดได้ 1 บรรทัดถึงยอดหลักพันล้านทั้งไทยและอังกฤษ (กว้าง 186mm) */
 const V4_TOTALS = 7; // 133.5px
 const V4_TOTALS_WITH_DISCOUNT_ROWS = 10; // 191.4px
+/* ใบ "รวม VAT แล้ว" (มติเจ้าของ 03/12/2026): ไม่มีแถว VAT ก่อนยอดรวม แต่มีสองแถวใต้ยอดรวม ⇒ +1 แถว
+   วัดรอบ 03/12/2026 ด้วย Chrome headless (สเกลเล็กกว่ารอบข้างบน ×1.115 — วัดทรงเดิมคู่กันเป็นตัวเทียบ):
+     ทรงเดิม 3 แถว 120.1px · 5 แถว 171.1px  ⇒  ทรงรวม VAT 4 แถว 145.1px · 6 แถว 196.1px (+25px = หนึ่งแถว · ไม่มีป้ายตกบรรทัดทั้งไทย/อังกฤษ)
+     เทียบสเกลรอบข้างบน: 4 แถว ≈ 161.8px = 8.36 หน่วย ⇒ ปัดขึ้น 9 · 6 แถว ≈ 218.7px = 11.30 หน่วย ⇒ ปัดขึ้น 12 */
+const V4_TOTALS_VAT_INCLUDED = 9;
+const V4_TOTALS_VAT_INCLUDED_WITH_DISCOUNT_ROWS = 12;
 const V4_SAFETY = 2; // กันประเมินความยาวข้อความพลาด — ห้ามล้นเพราะ overflow:hidden ตัดเงียบ
 /* ── รอบวัด 2026-10-09 · คอลัมน์แพ็คต่อเดือน (ITEM_TEXT_CHARS · docs/qt-pack-column.md) ──
    Chrome + ฟอนต์ที่ฝัง · จอและ media print · ความกว้างคอลัมน์จาก ITEM_TABLE_PACK_CSS (documentShell.js):
@@ -674,8 +683,10 @@ export function hasLineDiscount(lines = []) {
       เพิ่ม *คอลัมน์ในตาราง* ไม่ได้เพิ่มแถวในบล็อกนี้ ⇒ ใบที่ลดที่หัวใบแต่ไม่ได้ลด
       รายบรรทัด (วัดจากฐานจริง 26/08/2026: 29 จาก 34 ใบที่มีส่วนลด) จองไว้ทรง 3 แถว
       แต่วาด 5 แถว ขาด 3 หน่วย — ยังไม่มีใบไหนล้นเพราะเป็นใบสั้น แต่รอเวลาเท่านั้น */
-function v4TotalsReserve(discountAmount) {
-  return Number(discountAmount || 0) > 0 ? V4_TOTALS_WITH_DISCOUNT_ROWS : V4_TOTALS;
+function v4TotalsReserve(discountAmount, vatIncluded = false) {
+  const discounted = Number(discountAmount || 0) > 0;
+  if (vatIncluded) return discounted ? V4_TOTALS_VAT_INCLUDED_WITH_DISCOUNT_ROWS : V4_TOTALS_VAT_INCLUDED;
+  return discounted ? V4_TOTALS_WITH_DISCOUNT_ROWS : V4_TOTALS;
 }
 
 function v4RowCost(line, chars = ITEM_TEXT_CHARS.base) {
@@ -1442,6 +1453,9 @@ export function buildQuotationMasterModelFromQuote(quote, options = {}) {
     vatAmount: Number(quote.vatAmount || 0),
     totalAmount: Number(quote.totalAmount || 0),
   };
+  /* ⭐ "รวม VAT แล้ว" ที่ถอด VAT แล้ว (มติเจ้าของ 03/12/2026) — ตัวตัดสินตัวเดียวกับจอ · ใบสั่งขายส่ง vatRate ของ QT ต้นทางมา */
+  const vatIncluded = vatIncludedOf({ vatRate: quote.vatRate, ...totals });
+  totals.preVatAmount = (Math.round(totals.totalAmount * 100) - Math.round(totals.vatAmount * 100)) / 100;
 
   const paymentMethod = paymentPlan.paymentMethod || '-';
   const paymentTerms = quote.paymentTerms || '-';
@@ -1484,7 +1498,7 @@ export function buildQuotationMasterModelFromQuote(quote, options = {}) {
   const preparedByRole = positionTitle(options.proposerEvidence?.signerRole, L.t('preparedByRole'));
 
   const firstCapacity = v4FirstCapacity(customer);
-  const totalsReserve = v4TotalsReserve(discountAmount);
+  const totalsReserve = v4TotalsReserve(discountAmount, vatIncluded);
   /* ภาษาของใบไปถึงตัวแบ่งหน้าทั้งสองจังหวะ — ใบแพ็ค + ส่วนลดเลือกชุดตัวอักษรต่อบรรทัดตามภาษา (หัว Pack/Month และหน่วยอังกฤษ
      ทำให้ช่องรายละเอียดของใบอังกฤษแคบกว่าใบไทย · itemTextChars) · ใบอื่นทุกใบไม่ใช้ค่านี้ */
   const linePages = paginateQuotationMasterLines(lines, { firstCapacity, mode: 'fill', totalsReserve, language });
@@ -1611,6 +1625,7 @@ export function buildQuotationMasterModelFromQuote(quote, options = {}) {
       value: printedDiscountValue(quote.discountType, quote.discountValue),
     },
     vatRate: Number(quote.vatRate || 0),
+    vatIncluded,
     installments,
     paymentMethod,
     paymentTerms,

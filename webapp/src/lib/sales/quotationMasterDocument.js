@@ -185,15 +185,21 @@ function totalsSection(model, L) {
   /* จำนวนเงินตัวอักษรใต้ยอดรวมทั้งสิ้น (IS-26080034) — คำนวณสด ไม่เก็บลงฐาน และ
      อ่านจาก `totals.totalAmount` ตัวเดียวกับที่บรรทัดเหนือมันพิมพ์ จึงขัดกันไม่ได้
      ⚠️ กินที่บนหน้ากระดาษ ⇒ `V4_TOTALS*` ใน quotationMasterTemplate เผื่อไว้แล้ว
-        แก้ทรงบรรทัดนี้เมื่อไหร่ ต้องวัดแล้วขยับค่านั้นด้วย ไม่งั้น .sheet ตัดเงียบ */
+        แก้ทรงบรรทัดนี้เมื่อไหร่ ต้องวัดแล้วขยับค่านั้นด้วย ไม่งั้น .sheet ตัดเงียบ
+     ⭐ ใบ "รวม VAT แล้ว" (`model.vatIncluded` · มติเจ้าของ 03/12/2026 · docs/vat-included-split.md): ไม่มีแถว "ภาษีมูลค่าเพิ่ม 0%"
+        ใต้ยอดรวมทั้งสิ้นแตกเป็น มูลค่าก่อน VAT + VAT 7% (รวมในราคาแล้ว) — ทรงที่เจ้าของเลือก (บรรทัดรายการไม่เปลี่ยน) · +1 แถว
+        จาก "+ VAT ท้ายใบ" ⇒ `v4TotalsReserve` จองเพิ่มตามที่วัด */
   return `
     <section class="totals" aria-label="${esc(L.t('totalsAria'))}">
       <div><span>${esc(L.t('subtotal'))}</span><strong>${money(totals.subtotal)}</strong></div>
       ${hasDiscount ? `
       <div><span>${esc(L.t('discountLine'))}${model.discount.type === 'percent' ? ` ${fmtPercent(Number(model.discount.value))}` : ''}</span><strong>-${money(totals.discountAmount)}</strong></div>
       <div class="afterDiscount"><span>${esc(L.t('afterDiscount'))}</span><strong>${money(totals.afterDiscount)}</strong></div>` : ''}
-      <div><span>${esc(L.t('vat'))} ${Number(model.vatRate)}%</span><strong>${money(totals.vatAmount)}</strong></div>
+      ${model.vatIncluded ? '' : `<div><span>${esc(L.t('vat'))} ${Number(model.vatRate)}%</span><strong>${money(totals.vatAmount)}</strong></div>`}
       <div class="grandTotal"><span>${esc(L.t('grandTotal'))}</span><strong>${money(totals.totalAmount)} ${esc(L.t('currency'))}</strong></div>
+      ${model.vatIncluded ? `
+      <div class="vatBreakdown"><span>${esc(L.t('preVat'))}</span><strong>${money(totals.preVatAmount)}</strong></div>
+      <div class="vatBreakdown"><span>${esc(L.t('vatIncluded'))}</span><strong>${money(totals.vatAmount)}</strong></div>` : ''}
     </section>
     <p class="amountWords">(${esc(amountInWords(totals.totalAmount, L.language))})</p>`;
 }

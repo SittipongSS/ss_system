@@ -33,7 +33,7 @@ import { productOwnerTag } from "@/components/master/productOption";
 import { fmtMoney, fmtNumber, naText, NA } from "@/lib/format";
 import { productIdentity } from "@/lib/master/productIdentity";
 import { DEFAULT_SALE_UNIT, SALE_UNITS, unitOptions } from "@/lib/master/units";
-import { QUOTE_VAT_OPTIONS, quoteLineNet } from "@/lib/salesPlanning";
+import { QUOTE_VAT_OPTIONS, preVatOfIncluded, quoteLineNet } from "@/lib/salesPlanning";
 import { masterPriceDrift, masterPriceState, quoteLineLocks } from "@/lib/sales/quoteLines";
 import { SERVICE_ROUNDS_LABEL, SERVICE_ROUNDS_UNIT } from "@/lib/sales/serviceOrders";
 import { packLineUnit } from "@/lib/sales/linePacks";
@@ -218,13 +218,24 @@ export function QuoteLineInstallationPoint({ point, note = null }) {
   );
 }
 
+/* แถวใต้ยอดรวมทั้งสิ้นของใบ "รวม VAT แล้ว" (`vatTotalsRows().afterTotal` · มติเจ้าของ 03/12/2026) — ตัวเดียวของทั้งสองกล่อง */
+function QuoteLineBreakdownRows({ rows = [] }) {
+  return rows.map((row, index) => (
+    <div key={row.id || row.label || index} className={`${styles.totalLine} ${styles.totalBreakdown}`}>
+      <span>{row.label}</span>
+      <strong className="mono">{naText(row.value)}</strong>
+    </div>
+  ));
+}
+
 /**
  * กล่องสรุปท้ายตาราง (ฝั่งอ่าน) — กล่องเดียวกับท้ายตารางใบเสนอราคา: แถวยอด · เส้นคู่ · ยอดรวมทั้งสิ้น
  * ใช้ทั้งตารางฝั่งอ่าน (`QuotationReadOnlyLineItems`) และท้ายบรรทัดโซนของฟอร์มคีย์ใบย้อนหลัง
  * @param rows `[{ id, label, value }]` — value ว่าง = ขีด
+ * @param breakdownRows แถวใต้ยอดรวมทั้งสิ้น — ใบ "รวม VAT แล้ว": มูลค่าก่อน VAT + VAT (`vatTotalsRows().afterTotal`) · ว่าง = ไม่มีแถว
  * @param children แถวเน้นต่อท้าย (ยอดสามกองของหน้าใบสั่งขาย)
  */
-export function QuoteLineTotals({ rows = [], grandTotal, grandTotalLabel = "ยอดรวมทั้งสิ้น", children = null }) {
+export function QuoteLineTotals({ rows = [], grandTotal, grandTotalLabel = "ยอดรวมทั้งสิ้น", breakdownRows = [], children = null }) {
   return (
     <div className={styles.totalsWrap}>
       <div className={styles.totalsPanel}>
@@ -240,6 +251,7 @@ export function QuoteLineTotals({ rows = [], grandTotal, grandTotalLabel = "ย�
             <strong className="mono">{grandTotal}</strong>
           </div>
         ) : null}
+        <QuoteLineBreakdownRows rows={breakdownRows} />
         {children}
       </div>
     </div>
@@ -261,10 +273,13 @@ export const clampQuoteDiscount = (type, value) =>
  *   · `vatInvalid` / `vatNote` / `discountNote` — ข้อความใต้ช่องของฟอร์มที่ตรวจเอง · `vatId` / `discountId` = จุดยึดของช่อง
  * @param values `{ subtotal, discount, afterDiscount, vat, total }` ข้อความพร้อมวาง — null = ขีด (ยังไม่รู้ยอด ≠ 0.00)
  *   · `afterDiscount` ว่าง = ไม่มีแถว "ยอดหลังหักส่วนลด" (แบบเดียวกับใบเสนอราคาเมื่อไม่มีส่วนลด)
+ * @param breakdownRows แถวใต้ยอดรวมทั้งสิ้น — ใบเสนอราคา "รวม VAT แล้ว" ส่ง มูลค่าก่อน VAT + VAT (มติเจ้าของ 03/12/2026)
+ *   · ใบย้อนหลังไม่ส่ง (ยังไม่ถอด VAT — งานถัดไป)
  */
 export function QuoteLineTotalsEditor({
   values = {}, discountType, discountValue, vatRate, onDiscountChange, onVatRateChange, editable = true,
   vatPlaceholder = null, vatInvalid = false, vatNote = null, discountNote = null, vatId, discountId,
+  breakdownRows = [],
 }) {
   const vatValue = vatPlaceholder
     ? (vatRate === null || vatRate === undefined || vatRate === "" ? "" : String(vatRate))
@@ -307,6 +322,7 @@ export function QuoteLineTotalsEditor({
         <div className={styles.totalGrand}>
           <strong>ยอดรวมทั้งสิ้น</strong><strong className="mono">{naText(values.total)}</strong>
         </div>
+        <QuoteLineBreakdownRows rows={breakdownRows} />
       </div>
     </div>
   );
@@ -345,10 +361,11 @@ export function QuoteLineTotalsEditor({
  *      (พิมพ์เลขระหว่างตรวจได้ = แผนที่กลับมาเป็นของเลขเก่า ทับฟอร์มที่ถือเลขใหม่ ⇒ ขั้น ③/④ โชว์ยอดเก่า) · ใบเสนอราคาไม่ถึงกิ่งนี้ตอน
  *      `editable` เท็จอยู่แล้ว (ตารางของมันคิด `packEdit` เฉพาะโหมดแก้) ⇒ DOM ของใบเสนอราคาเท่าเดิมทุกตัวอักษร
  * @param qtyNote   เหตุที่จำนวนนี้ใช้ไม่ได้ ใต้ช่องจำนวน (ใบย้อนหลัง: ไม่ใช่จำนวนเต็ม > 0) — ไม่ส่ง = ไม่มีบรรทัดนี้
+ * @param vatIncluded ใบ "รวม VAT แล้ว" ⇒ ใต้ราคา/หน่วยมี "ก่อน VAT x" (มติเจ้าของ 03/12/2026) · ใบย้อนหลังไม่ส่ง (ยังไม่ถอด VAT)
  */
 export function QuoteLineMoneyCells({
   line, product = null, editable = true, onPatch, name, driftNote = "กดบันทึกเพื่ออัปเดต",
-  amountPending = false, registryPriceOnly = false, qtyNote = null, showPacks = false, packEdit = null,
+  amountPending = false, registryPriceOnly = false, qtyNote = null, vatIncluded = false, showPacks = false, packEdit = null,
 }) {
   const packNoteId = useId();
   const { bound, unitLocked, priceLocked } = quoteLineLocks(line, { registryPriceOnly });
@@ -431,6 +448,10 @@ export function QuoteLineMoneyCells({
             ราคาในฐานข้อมูลตอนนี้ {fmtMoney(priceDrift)} — {driftNote}
           </span>
         )}
+        {/* ⭐ ใบ "รวม VAT แล้ว": ราคา/หน่วยก่อน VAT ให้ดูข้างราคาที่กรอก (มติเจ้าของ 03/12/2026) — โชว์อย่างเดียว ไม่เข้าสูตร */}
+        {vatIncluded && Number(line.unitPrice) > 0 ? (
+          <span className={styles.preVatNote}>ก่อน VAT {fmtMoney(preVatOfIncluded(line.unitPrice))}</span>
+        ) : null}
       </td>
       <td data-label="ส่วนลดรายการ">
         <div className={styles.discountControls}>
