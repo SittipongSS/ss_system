@@ -6,24 +6,23 @@
 --    (`quoteTotals` · `includedVatOf` ใน lib/salesPlanning.js) ⇒ ก่อน VAT = ยอดทั้งสิ้น − VAT ถูกทุกจอ
 --    แต่ RPC ของใบย้อนหลังตรวจเงินหัวใบด้วยรูปเดียว `|ยอดรวม − ส่วนลด + VAT − ยอดทั้งสิ้น| ≤ 0.01`
 --    ⇒ ใบรวม VAT ที่ถอดแล้วถูกตีกลับ `historical_so_money_mismatch` · ฟอร์มใบย้อนหลังจึงยังส่ง VAT 0 (`splitIncludedVat: false`)
---    และการถอดบรรทัด (0366) คิด VAT จากสัดส่วนเดิมแล้ว **บวกเพิ่ม** บนยอดที่รวม VAT ไว้แล้ว
 --
---  ── ปะอะไร (3 แถว · pg_get_functiondef แบบ 0394/0409 — ไม่ก๊อปเนื้อทั้งตัวมาไว้ที่นี่) ─────────────────────
+--  ── ปะอะไร (2 แถว · pg_get_functiondef แบบ 0394/0409 — ไม่ก๊อปเนื้อทั้งตัวมาไว้ที่นี่) ─────────────────────
 --   M1  create_historical_sales_order · update_historical_sales_order — ด่านเงินหัวใบ (ข้อ ⑦ ของ 0374) รับได้สองรูป:
 --         บวก VAT ท้ายใบ  ยอดรวม − ส่วนลด + VAT = ยอดทั้งสิ้น  (เดิมทุกตัวอักษร · รวมใบ "รวม VAT แล้ว" ที่ VAT ยังเป็น 0 จากโค้ดรุ่นก่อน)
 --         รวม VAT แล้ว   ตัวเลือกของใบ (`p_header->'intake'->>'vatRate'`) = 0 · ยอดรวม − ส่วนลด = ยอดทั้งสิ้น ·
 --                        VAT = ปัด2(ยอดทั้งสิ้น × 7 ÷ 107) — ทั้งสองข้อเผื่อ 0.01
 --         ไม่เข้ารูปไหนเลย = `historical_so_money_mismatch` เหมือนเดิม · actualAmount = GREATEST(0, ยอดทั้งสิ้น − VAT) ของ 0374 ถูกเองทั้งสองรูป
---   M2  remove_historical_sales_order_line (0366 ข้อ ⑥) — ใบที่ยอดทั้งสิ้นเดิม = ยอดรวมเดิมและมี VAT (รูป "รวม VAT แล้ว")
---         ⇒ ยอดทั้งสิ้นใหม่ = ยอดรวมที่เหลือ · VAT ถอดใหม่ = ปัด2(ยอดใหม่ × 7 ÷ 107)
---         ใบบวก VAT / ใบ VAT 0 เดินสูตรสัดส่วนเดิมของ 0366 ทุกตัวอักษร (ใบที่มีส่วนลดหัวใบถูกตีกลับที่ข้อ ② ของ 0366 ก่อนถึงตรงนี้)
---   · ทุกบล็อกขึ้นต้นด้วยป้าย "-- 0442/Mx ▶" และจบด้วย "-- 0442/Mx ◀"
+--   ⛔ ไม่มี M2 — ตัวถอดบรรทัดของใบย้อนหลัง (0366) ถูก DROP ไปแล้วที่ 0374 ข้อ 6 ⇒ บนฐานจริงไม่มีให้ปะ
+--      🐞 03/12 ร่างแรกมีแถว M2 → SQL Editor ตอบ `mig_0442_patch_overload … count=0` ทั้งไฟล์ถอย (ไม่มีอะไรเปลี่ยน)
+--         ยาม `historicalVatIncludedMigration.test.mjs` ตรวจแล้วว่าทุกฟังก์ชันที่ปะไม่ถูก DROP หลังนิยามล่าสุด
+--   · บล็อกขึ้นต้นด้วยป้าย "-- 0442/M1 ▶" และจบด้วย "-- 0442/M1 ◀"
 --   · anchor ต้องเจอ **ครั้งเดียวพอดี** ทั้งใน prosrc และ pg_get_functiondef · overload ต้องมีตัวเดียว · มีป้ายแล้ว = ข้าม
 --   · ⚠️ ไฟล์นี้ไม่มีคำว่า FUNCTION ตามด้วย public. + ชื่อ (แม้ในคอมเมนต์) — ยาม "นิยามล่าสุด" ของหลายเทสต์หาด้วยข้อความนั้น
 --     CREATE OR REPLACE ผ่าน EXECUTE คงสิทธิ์/เจ้าของ/SECURITY DEFINER/search_path เดิม ⇒ ไม่มี REVOKE/GRANT
 --
 --  ── ลำดับ deploy ─────────────────────────────────────────────────────────────────────
---   1) รันไฟล์นี้ที่ SQL Editor แล้วรัน SELECT ตรวจข้างล่าง (ได้ 1 ทุกช่อง)
+--   1) รันไฟล์นี้ที่ SQL Editor แล้วรัน SELECT ตรวจข้างล่าง (ได้ 1 ทั้งสองช่อง)
 --   2) merge → deploy production (โค้ดที่ส่งใบย้อนหลัง "รวม VAT แล้ว" แบบถอด VAT)
 --   ช่วงรันถึง deploy: โค้ดรุ่นเดิมส่ง VAT 0 ⇒ ผ่านรูปบวก VAT เหมือนเดิม — **ไม่มีอะไรเปลี่ยนจนกว่าจะ deploy**
 --   ⛔ ห้าม deploy ก่อนรัน: โค้ดใหม่ส่งใบรวม VAT แบบถอดแล้ว ⇒ ฐานเดิมตีกลับ `historical_so_money_mismatch` (ดัง ไม่เงียบ · ไม่มีอะไรลงฐาน)
@@ -33,9 +32,7 @@
 --     (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 --       WHERE n.nspname = 'public' AND p.proname = 'create_historical_sales_order' AND strpos(p.prosrc, '0442/M1 ◀') > 0) AS m1_create,
 --     (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
---       WHERE n.nspname = 'public' AND p.proname = 'update_historical_sales_order' AND strpos(p.prosrc, '0442/M1 ◀') > 0) AS m1_update,
---     (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
---       WHERE n.nspname = 'public' AND p.proname = 'remove_historical_sales_order_line' AND strpos(p.prosrc, '0442/M2 ◀') > 0) AS m2_remove;
+--       WHERE n.nspname = 'public' AND p.proname = 'update_historical_sales_order' AND strpos(p.prosrc, '0442/M1 ◀') > 0) AS m1_update;
 --
 --  ── ถอยกลับ (คืนเนื้อก่อนไฟล์นี้ทุกไบต์ · คัดทั้งบล็อกแล้วลอก "--" + ช่องว่าง 6 ตัวต้นบรรทัดออก) ──────────────
 --      DO $undo$
@@ -45,8 +42,7 @@
 --          ('create_historical_sales_order', '-- 0442/M1 ▶.*?-- 0442/M1 ◀',
 --           $o$IF abs(v_subtotal - v_discount + v_vat - v_total) > 0.01 THEN RAISE EXCEPTION 'historical_so_money_mismatch'; END IF;$o$),
 --          ('update_historical_sales_order', '-- 0442/M1 ▶.*?-- 0442/M1 ◀',
---           $o$IF abs(v_subtotal - v_discount + v_vat - v_total) > 0.01 THEN RAISE EXCEPTION 'historical_so_money_mismatch'; END IF;$o$),
---          ('remove_historical_sales_order_line', '\n[ \t]*-- 0442/M2 ▶.*?-- 0442/M2 ◀', '')
+--           $o$IF abs(v_subtotal - v_discount + v_vat - v_total) > 0.01 THEN RAISE EXCEPTION 'historical_so_money_mismatch'; END IF;$o$)
 --        ) AS t(fn, pattern, original)
 --        LOOP
 --          SELECT p.oid INTO v_oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -104,20 +100,7 @@ BEGIN
     RAISE EXCEPTION 'historical_so_money_mismatch';
   END IF;
   -- 0442/M1 ◀$rp$,
-        '0442/M1'),
-      ('remove_historical_sales_order_line',
-        $re$v_subtotal := round\(v_subtotal, 2\);$re$,
-        $rp$v_subtotal := round(v_subtotal, 2);
-  -- 0442/M2 ▶ ใบ "รวม VAT แล้ว" (มติเจ้าของ 03/12/2026): ยอดทั้งสิ้นเดิม = ยอดรวมเดิม และมี VAT ⇒ ยอดทั้งสิ้นใหม่ = ยอดรวมที่เหลือ
-  --   · VAT ถอดใหม่จากยอดใหม่ — สัดส่วนข้างบนจะบวก VAT ซ้อนบนราคาที่รวม VAT ไว้แล้ว (ยอดใบโตขึ้น 7% เงียบ ๆ)
-  --   · ใบที่มีส่วนลดหัวใบถูกตีกลับที่ข้อ ② แล้ว ⇒ ยอดรวม = ยอดทั้งสิ้นพอดี
-  IF COALESCE(v_order."vatAmount", 0) > 0
-     AND abs(COALESCE(v_order.subtotal, 0) - COALESCE(v_order."totalAmount", 0)) <= 0.01 THEN
-    v_total := v_subtotal;
-    v_vat   := round(v_total * 7 / 107, 2);
-  END IF;
-  -- 0442/M2 ◀$rp$,
-        '0442/M2')
+        '0442/M1')
     ) AS t(fn, anchor, replacement, marker)
   LOOP
     SELECT count(*) INTO v_n
@@ -158,8 +141,7 @@ BEGIN
   FOR r IN
     SELECT * FROM (VALUES
       ('create_historical_sales_order', '0442/M1'),
-      ('update_historical_sales_order', '0442/M1'),
-      ('remove_historical_sales_order_line', '0442/M2')
+      ('update_historical_sales_order', '0442/M1')
     ) AS t(fn, marker)
   LOOP
     SELECT p.prosrc INTO v_src
