@@ -11,9 +11,9 @@
     "sahamit": {
       "legacyTable": 21,
       "legacySurface": 27,
-      "inlineStyle": 651,
+      "inlineStyle": 650,
       "rawButtonClass": 62,
-      "rawInputClass": 25
+      "rawInputClass": 24
     },
     "database": {
       "legacyTable": 5,

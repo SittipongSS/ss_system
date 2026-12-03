@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { deliveryBeforePo, fcDealDates, lastDayOfMonth } from './dealDates.js';
+import { deliveryBeforePo, fcCloseMonth, fcDealDates, lastDayOfMonth } from './dealDates.js';
 import { dealDeliveryMonth } from '../sales/dealPeriod.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -51,7 +51,7 @@ test('ทั้งสองเส้นที่สร้างดีลจา�
   assert.match(create, /const \{ startDate, endDate \} = fcDealDates\(\{ poMonth: forecastMonth, demandMonth \}\)/);
   assert.match(create, /startDate,\s*endDate,/);
   // ด่านเดือนกลับด้านต้องมาก่อน insert และตีกลับทั้งคำขอ
-  assert.ok(create.indexOf('deliveryBeforePo(') < create.indexOf(".from('sales_deals').insert("));
+  assert.ok(create.indexOf('deliveryBeforePo(') < create.indexOf("insertRowWithEntityCode(supabase, 'DL'"));
   assert.match(create, /if \(earlyLines\.length\) \{\s*const named/);
 
   const sync = codeOnly(read('../../app/api/sahamit/forecast/rounds/[id]/sync-sales-planning/route.js'));
@@ -63,11 +63,48 @@ test('ทั้งสองเส้นที่สร้างดีลจา�
   }
 });
 
-test('โมดัลบอกวันก่อนกด และกันเดือนกลับด้านตั้งแต่จอ', () => {
+test('โมดัลบอกเดือนปิด/วันเริ่มก่อนกด และกันเดือนรับของที่ผ่านไปแล้วตั้งแต่จอ', () => {
   const page = codeOnly(read('../../app/sahamit/forecast/page.js'));
-  assert.match(page, /วันที่เริ่ม \{fmtDate\(lastDayOfMonth\(dealMonth\)\)\}/);
-  assert.match(page, /deliveryBeforePo\(\{ poMonth: dealMonth, demandMonth: r\.month \}\)/);
+  assert.match(page, /วันเริ่ม \{fmtDate\(lastDayOfMonth\(row\.month\)\)\}/);
+  assert.match(page, /fcCloseMonth\(\{ demandMonth: r\.month, currentMonth: thisMonth\(\) \}\)/);
+  assert.match(page, /deliveryBeforePo\(\{ poMonth: closeMonthOf\(r\), demandMonth: r\.month \}\)/);
   assert.match(page, /if \(earlyReason\) \{ notifyToast\.error\(earlyReason\); return; \}/);
-  // selection ต้องคำนวณใหม่เมื่อเปลี่ยนเดือน PO
-  assert.match(page, /\}, \[selectedLines, lineList, dealMonth\]\);/);
+  // ไม่มีช่องเลือกเดือนแล้ว และไม่ส่งเดือนไปให้ server
+  assert.doesNotMatch(page, /dealMonth/);
+  assert.doesNotMatch(page, /forecastMonth:/);
+});
+
+/* ── เดือนปิดยอด = เดือนรับของ − 2 · ผ่านไปแล้ว = เดือนนี้ (มติเจ้าของ 03/12/2026) ─────────────── */
+test('เดือนปิด = เดือนรับของ − 2 (ข้ามปีได้)', () => {
+  assert.equal(fcCloseMonth({ demandMonth: '2027-03', currentMonth: '2026-12' }), '2027-01');
+  assert.equal(fcCloseMonth({ demandMonth: '2027-04', currentMonth: '2026-12' }), '2027-02');
+  assert.equal(fcCloseMonth({ demandMonth: '2027-02', currentMonth: '2026-12' }), '2026-12');
+  assert.equal(fcCloseMonth({ demandMonth: '2027-01-01', currentMonth: '2026-11' }), '2026-11');
+});
+
+test('เดือนปิดที่ผ่านไปแล้ว = เดือนนี้ — รับของ ม.ค./ก.พ. ปิดธันวาทั้งคู่', () => {
+  // ของจริง 03/12/2026: รับ ม.ค. 70 → −2 = พ.ย. 69 ซึ่งผ่านไปแล้ว ⇒ ธ.ค. 69
+  assert.equal(fcCloseMonth({ demandMonth: '2027-01', currentMonth: '2026-12' }), '2026-12');
+  assert.equal(fcCloseMonth({ demandMonth: '2026-12', currentMonth: '2026-12' }), '2026-12');
+  // ไม่รู้เดือนนี้ = ใช้สูตรตรง ๆ (ไม่ดัน)
+  assert.equal(fcCloseMonth({ demandMonth: '2027-01', currentMonth: '' }), '2026-11');
+  assert.equal(fcCloseMonth({ demandMonth: '', currentMonth: '2026-12' }), null);
+});
+
+test('เดือนรับของที่ผ่านไปแล้ว = เดือนปิดเลยเดือนรับของ ⇒ ด่าน deliveryBeforePo ตีกลับเอง', () => {
+  const demandMonth = '2026-11';
+  const poMonth = fcCloseMonth({ demandMonth, currentMonth: '2026-12' });
+  assert.equal(poMonth, '2026-12');
+  assert.equal(deliveryBeforePo({ poMonth, demandMonth }), true);
+  // เดือนนี้รับของเอง = เดือนเท่ากัน สร้างได้
+  assert.equal(deliveryBeforePo({ poMonth: fcCloseMonth({ demandMonth: '2026-12', currentMonth: '2026-12' }), demandMonth: '2026-12' }), false);
+});
+
+test('route คิดเดือนปิดรายบรรทัด ไม่อ่าน body.forecastMonth', () => {
+  const create = codeOnly(read('../../app/api/sahamit/forecast/rounds/[id]/create-sales-deal/route.js'));
+  assert.match(create, /const closeMonthOf = \(line\) => fcCloseMonth\(\{ demandMonth: line\.month, currentMonth \}\)/);
+  assert.match(create, /const currentMonth = businessDate\(\)\.slice\(0, 7\)/);
+  assert.match(create, /const forecastMonth = closeMonthOf\(line\)/);
+  assert.match(create, /expectedCloseDate: lastDayOfMonth\(forecastMonth\)/);
+  assert.doesNotMatch(create, /body\.forecastMonth/);
 });
