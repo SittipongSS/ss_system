@@ -9,7 +9,7 @@ import { TableScroll } from "@/components/ui/Table";
 //   ชุดเดียวกับบรรทัดโซนของใบสั่งขายย้อนหลัง (มติเจ้าของ 23/09: สองฟอร์มต้องไม่ต่างกัน) · แก้ที่นั่นที่เดียว
 import { useEffect, useMemo, useState } from "react";
 import ReadableText from "@/components/ui/ReadableText";
-import { quoteTotals } from "@/lib/salesPlanning";
+import { QUOTE_VAT_INCLUDED, preVatOfIncluded, quoteTotals, vatTotalsRows } from "@/lib/salesPlanning";
 import { fmtMoney, fmtNumber, naText, NA } from "@/lib/format";
 import { lineNoteEdit, manualLineCategoryPatch, quoteLineFromProduct } from "@/lib/sales/quoteLines";
 import { exciseDeclaredRetailText } from "@/lib/excise/exciseCharge";
@@ -107,6 +107,12 @@ export function QuotationReadOnlyLineItems({
      ที่แก้หมายเหตุได้ · มติเจ้าของ 25/11/2026) · ไม่ส่ง = หมายเหตุอ่านอย่างเดียวตามเดิม (ใบเสนอราคา · ฟอร์มสร้างใบสั่งขาย · ใบย้อนหลัง)
      ⚠️ ช่องอื่นของตารางยังอ่านอย่างเดียวทั้งหมด — บรรทัดใบสั่งขายเป็น snapshot จากใบเสนอราคา หมายเหตุคือข้อยกเว้นที่มีด่านของตัวเอง */
   renderLineNote = null,
+  /* ⭐ ใบ "รวม VAT แล้ว" (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md) — ผู้เรียกตัดสินด้วย `vatIncludedOf(ใบ)`
+     · `vatIncluded` = ใต้ราคาต่อหน่วยมี "ก่อน VAT x" (โชว์อย่างเดียว)
+     · `breakdownRows` = แถวใต้ยอดรวมทั้งสิ้น (`vatTotalsRows().afterTotal`: มูลค่าก่อน VAT + VAT 7% (รวมในราคาแล้ว))
+     ไม่ส่ง = ตารางเดิมทุกตัวอักษร (ใบบวก VAT · ใบย้อนหลังที่ยังไม่ถอด) */
+  vatIncluded = false,
+  breakdownRows = [],
 }) {
   /* ⭐ คอลัมน์ "แพ็ค/เดือน" (mig 0407 · งวด PR-2 · docs/qt-pack-column.md) — ตัดสิน **ทั้งตาราง** จากบรรทัดเอง:
        มีบรรทัดที่มีเลขแพ็คอย่างน้อยหนึ่งบรรทัด = ทุกแถวได้ช่องนี้ (แถวที่ไม่มีขึ้นขีด) · ไม่มีเลย = ตารางเดิมทุกช่อง (ใบเดิมหน้าตาเดิม)
@@ -168,7 +174,10 @@ export function QuotationReadOnlyLineItems({
                     <td className="num mono" data-label="จำนวน">{naText(line.qty)}</td>
                     {/* บรรทัดที่มีเลขแพ็ค: หน่วยของจำนวน = "เดือน" เสมอ (`packLineUnit` · มติ A1 · A3) · บรรทัดอื่นหน่วยที่เก็บตามเดิม */}
                     <td data-label="หน่วย">{naText(packLineUnit(line, line.unit))}</td>
-                    <td className="num mono" data-label="ราคาต่อหน่วย">{fmtMoney(line.unitPrice)}</td>
+                    <td className="num mono" data-label="ราคาต่อหน่วย">
+                      {fmtMoney(line.unitPrice)}
+                      {vatIncluded && Number(line.unitPrice) > 0 ? <span className={styles.preVatNote}>ก่อน VAT {fmtMoney(preVatOfIncluded(line.unitPrice))}</span> : null}
+                    </td>
                     <td className="num mono" data-label="ส่วนลด">{Number(line.discountAmount || 0) > 0 ? fmtMoney(line.discountAmount) : NA}</td>
                     <td className={`num mono ${styles.lineAmount}`} data-label="รวม">{fmtMoney(line.lineTotal)}</td>
                   </tr>
@@ -179,7 +188,7 @@ export function QuotationReadOnlyLineItems({
       </TableScroll>
 
       {/* กล่องสรุปท้ายตาราง = ตัวเดียวกับท้ายบรรทัดโซนของฟอร์มคีย์ใบย้อนหลัง (QuoteLineTotals) */}
-      <QuoteLineTotals rows={summaryRows} grandTotal={grandTotal} grandTotalLabel={grandTotalLabel}>
+      <QuoteLineTotals rows={summaryRows} grandTotal={grandTotal} grandTotalLabel={grandTotalLabel} breakdownRows={breakdownRows}>
         {highlightRows.map((row, index) => (
           <div key={row.id || row.label || index} className={`${styles.highlightTotal} ${HIGHLIGHT_TONE[row.tone] || styles.successTotal}`}>
             <span>{row.label}</span>
@@ -235,6 +244,9 @@ export default function QuotationLineItems({
     discountValue: discountValue || 0,
     vatRate: vatRate || 0,
   }), [lines, discountType, discountValue, vatRate]);
+  /* ⭐ "รวม VAT แล้ว" (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md): ราคาก่อน VAT ใต้ราคา/หน่วยทุกบรรทัด +
+     ใต้ยอดรวมทั้งสิ้นแตกเป็น มูลค่าก่อน VAT / VAT 7% (รวมในราคาแล้ว) — ยอดยังเป็นขีดเมื่อยังมีบรรทัดที่ไม่มียอด */
+  const vatIncluded = Number(vatRate || 0) === QUOTE_VAT_INCLUDED;
 
   const setLine = (index, patch) => onChange?.(lines.map((line, lineIndex) => (
     lineIndex === index ? { ...line, ...patch } : line
@@ -354,6 +366,7 @@ export default function QuotationLineItems({
                 editable={editable}
                 onPatch={(patch) => setLine(index, patch)}
                 name={`รายการ ${index + 1}`}
+                vatIncluded={vatIncluded}
                 showPacks={showPacks}
                 packEdit={packView?.rows[index]}
               />
@@ -379,6 +392,7 @@ export default function QuotationLineItems({
         editable={editable}
         onDiscountChange={(next) => onDiscountChange?.({ type: next.type || "", value: next.type ? next.value : 0 })}
         onVatRateChange={onVatRateChange}
+        breakdownRows={vatIncluded ? vatTotalsRows({ vatRate: 0, ...totals }, packPending ? () => null : fmtMoney).afterTotal : []}
       />
     </>
   );

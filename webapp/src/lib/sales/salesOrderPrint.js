@@ -6,7 +6,7 @@ import { buildQuotationMasterHTML, buildQuotationMasterSwitchableHTML } from '@/
 import { EXCISE_PAPER_PROJECT_TYPE, docLanguageOf, excisePaperProject, quotationDocLabels } from '@/lib/sales/quotationMasterTemplate';
 import { positionTitle } from '@/lib/documents/positionTitles';
 import { canSwitchSalesOrderDocLanguage } from '@/lib/sales/salesOrderWorkflow';
-import { dealTypeOf } from '@/lib/salesPlanning';
+import { QUOTE_VAT_INCLUDED, dealTypeOf, vatIncludedOf } from '@/lib/salesPlanning';
 import { prepareQuotePrintWindow, showQuotePrintError } from '@/lib/sales/quotePrint';
 import { apiFetch } from "@/lib/apiFetch";
 import { orderPaymentPlan } from '@/lib/sales/salesOrderPaymentPlan';
@@ -59,6 +59,10 @@ export function buildSalesOrderPrintHTML(order, company = null, standard = null,
   const quotedVatRate = Number(quotation.vatRate);
   const vatRate = Number.isFinite(quotedVatRate) && quotation.vatRate != null
     ? quotedVatRate
+    /* ⭐ ใบ "รวม VAT แล้ว" ที่ถอด VAT แล้ว (มติเจ้าของ 03/12/2026) แต่ไม่มี QT ให้อ่าน — รูปยอด (VAT ไม่ได้บวกเพิ่ม) บอกได้ว่าเป็นตัวเลือก 0
+       คิดย้อนจากยอดจะได้ ~7% แล้วพิมพ์ "ภาษีมูลค่าเพิ่ม 7%" เหนือยอดรวมที่ไม่ได้บวก VAT */
+    : vatIncludedOf({ subtotal: order.subtotal, discountAmount: order.discountAmount, vatAmount: order.vatAmount, totalAmount: order.totalAmount })
+      ? QUOTE_VAT_INCLUDED
     // คิดย้อนจากยอดเงิน (ปัดเป็นสตางค์แล้ว) — ปัด 2 ตำแหน่งกัน float noise
     : (taxableAmount > 0
       ? Math.round((Number(order.vatAmount || 0) / taxableAmount) * 10000) / 100

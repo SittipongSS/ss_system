@@ -44,7 +44,7 @@ import {
 import { useCan, useRole } from "@/lib/roleContext";
 import { isSalesManager } from "@/lib/permissions";
 import { deleteWithForce } from "@/lib/forceDeleteClient";
-import { DEAL_TYPE_LABELS, dealTypeOf, quoteTotals } from "@/lib/salesPlanning";
+import { DEAL_TYPE_LABELS, dealTypeOf, quoteTotals, vatSummaryRows } from "@/lib/salesPlanning";
 import { fmtDate, fmtMoney, naText, NA } from "@/lib/format";
 import {
   pickDocumentAddresses,
@@ -1201,7 +1201,8 @@ export default function QuotationEditorPage() {
               rows={[
                 { id: "subtotal", label: "รวมรายการ", value: packPending ? NA : money(totals.subtotal) },
                 { id: "discount", label: "ส่วนลด", value: !packPending && totals.discountAmount > 0 ? `-${money(totals.discountAmount)}` : NA },
-                ...(form.vatRate > 0 ? [{ id: "vat", label: `VAT ${form.vatRate}%`, value: packPending ? NA : money(totals.vatAmount) }] : []),
+                /* ⭐ "รวม VAT แล้ว" แตกเป็น มูลค่าก่อน VAT + VAT 7% (รวมในราคาแล้ว) · บวก VAT = แถวเดิม (มติเจ้าของ 03/12/2026) */
+                ...vatSummaryRows({ vatRate: form.vatRate || 0, ...totals }, packPending ? () => NA : money, { vatLabel: `VAT ${form.vatRate}%` }),
               ]}
             />
 

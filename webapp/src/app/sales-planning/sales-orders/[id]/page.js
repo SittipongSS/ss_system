@@ -78,7 +78,7 @@ import { currentMonth, formatMonthLabel } from "@/lib/datePeriods";
 import { isSalesOrderSelfApproval } from "@/lib/sales/salesOrderApprovalOverride";
 // ⚠️ ป้ายขั้นดีลมาจาก STAGE_LABELS ที่เดียว — ของเดิมพิมพ์ค่าดิบจาก DB ("won")
 // ลงจอ ทั้งที่หน้าดีล/คิวใช้ป้ายไทยกันหมด (ดู lib/salesPlanning.js)
-import { STAGE_LABELS, dealTypeOf } from "@/lib/salesPlanning";
+import { STAGE_LABELS, dealTypeOf, vatIncludedOf, vatSummaryRows, vatTotalsRows } from "@/lib/salesPlanning";
 import { fmtDate, fmtMoney, fmtNumber, naText, NA } from "@/lib/format";
 import { keepPhrases } from "@/components/ThaiText";
 import { branchLabel } from "@/lib/master/thaiAddress";
@@ -2006,6 +2006,10 @@ export default function SalesOrderDetailPage() {
     label: "ส่วนลดท้ายใบ",
     value: Number(order?.discountAmount || 0) > 0 ? `-${fmtMoney(order.discountAmount)}` : NA,
   }), [order?.discountAmount]);
+  /* ⭐ ใบ "รวม VAT แล้ว" (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md): หัวใบสั่งขายไม่มี vatRate ⇒ ตัดสินจากรูปยอด
+     (มี VAT แต่ยอดรวม = ยอดหลังหักส่วนลด) · ใบย้อนหลัง/ใบที่ยังไม่ถอด VAT = แถวเดิม · ประกอบที่นี่ที่เดียวเหมือน discountRow */
+  const vatIncluded = vatIncludedOf(order || {});
+  const vatRows = useMemo(() => vatTotalsRows(order || {}, fmtMoney), [order]);
   /* ตัวเลข "เก็บเงินแล้ว x/y" ของภาพรวม/หัวแท็บ — กติกาเดียวกับแผงงวด (review UI-2/UI-3): งวดโมฆะของใบยกเลิกไม่ใช่งวดที่ต้องเก็บ
      · งวดที่คืนเงินแล้วไม่ใช่เงินที่เก็บได้ (paymentRollup) */
   const paymentSummary = useMemo(
@@ -2914,7 +2918,7 @@ export default function SalesOrderDetailPage() {
               rows={[
                 { id: "subtotal", label: "ยอดก่อนส่วนลด", value: fmtMoney(order.subtotal) },
                 discountRow,
-                { id: "vat", label: "VAT", value: fmtMoney(order.vatAmount) },
+                ...vatSummaryRows(order, fmtMoney),
                 /* ⭐ ใบรออนุมัติโชว์ยอดพร้อมคำว่า "รออนุมัติ" (มติผู้ใช้ 2026-09-11 · mig 0353)
                    — เดิม "ยังไม่นับ" เฉย ๆ จนอ่านเหมือนใบไม่มีมูลค่า · ผ่านชิ้นกลาง
                    PendingApprovalAmount ให้หน้าตาเดียวกับทุกจอ · ร่าง/ตีกลับ/ยกเลิก คงเดิม */
@@ -3077,9 +3081,11 @@ export default function SalesOrderDetailPage() {
               summaryRows={[
                 { id: "subtotal", label: "ยอดก่อนส่วนลด", value: fmtMoney(order.subtotal) },
                 discountRow,
-                { id: "vat", label: "VAT", value: fmtMoney(order.vatAmount) },
+                ...vatRows.beforeTotal,
               ]}
               grandTotal={fmtMoney(order.totalAmount)}
+              vatIncluded={vatIncluded}
+              breakdownRows={vatRows.afterTotal}
               highlightRows={[amountHighlight]}
             />
           ) : (
@@ -3093,9 +3099,11 @@ export default function SalesOrderDetailPage() {
               summaryRows={[
                 { id: "subtotal", label: "ยอดก่อนส่วนลด", value: fmtMoney(order.subtotal) },
                 discountRow,
-                { id: "vat", label: "VAT", value: fmtMoney(order.vatAmount) },
+                ...vatRows.beforeTotal,
               ]}
               grandTotal={fmtMoney(order.totalAmount)}
+              vatIncluded={vatIncluded}
+              breakdownRows={vatRows.afterTotal}
               highlightRows={[amountHighlight]}
             />
           </DetailCard>

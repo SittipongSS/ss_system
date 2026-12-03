@@ -50,7 +50,8 @@ test('⭐ historicalLinesMoney = quoteLineMoney ต่อบรรทัด + qu
     assert.deepEqual(money.lines.map((l) => [l.discountType, l.discountValue]), quote.map((l) => [l.discountType, l.discountValue]));
     assert.deepEqual(
       { subtotal: money.subtotal, discountAmount: money.discountAmount, vatAmount: money.vatAmount, totalAmount: money.totalAmount },
-      quoteTotals(quote, { vatRate }),
+      // ใบย้อนหลังยังไม่ถอด VAT ของ "รวม VAT แล้ว" (RPC 0374 ตรวจยอดแบบบวก VAT · งานถัดไปตามมติ 03/12/2026)
+      quoteTotals(quote, { vatRate, splitIncludedVat: false }),
     );
   }
   assert.deepEqual(historicalLinesMoney([rows[1]]).lines[0], quoteLineMoney(rows[1]));
@@ -64,7 +65,7 @@ test('⭐ historicalLinesMoney = quoteLineMoney ต่อบรรทัด + qu
       const money = historicalLinesMoney(rows, vatRate, discount);
       assert.deepEqual(
         { subtotal: money.subtotal, discountAmount: money.discountAmount, vatAmount: money.vatAmount, totalAmount: money.totalAmount },
-        quoteTotals(quote, { vatRate, ...discount }),
+        quoteTotals(quote, { vatRate, ...discount, splitIncludedVat: false }),
         JSON.stringify({ vatRate, ...discount }),
       );
       assert.deepEqual(money.lines, historicalLinesMoney(rows, vatRate).lines, 'ส่วนลดท้ายใบไม่แตะบรรทัด');
@@ -263,7 +264,7 @@ test('v2 เงินทั้งใบ = quoteTotals ของบรรทั�
       ] });
       const tag = JSON.stringify({ vatRate, ...discount });
       assert.deepEqual(plan.errors, [], tag);
-      const expected = quoteTotals(plan.lines, { vatRate, ...discount });
+      const expected = quoteTotals(plan.lines, { vatRate, ...discount, splitIncludedVat: false });
       assert.deepEqual(
         { subtotal: plan.header.subtotal, discountAmount: plan.header.discountAmount, vatAmount: plan.header.vatAmount, totalAmount: plan.header.totalAmount },
         expected,

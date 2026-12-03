@@ -3,6 +3,7 @@ import { whereTeamIn } from '@/lib/teamScope';
 import { businessMonthKey } from '@/lib/businessDate';
 import { documentNumberSlots, publishedNumberingPattern } from '@/lib/documentStandards';
 import { packFactorOf } from '@/lib/sales/linePacks';
+import { EXCISE_VAT_RATE } from '@/lib/tax/exciseBilling';
 
 // ⚠️ ลำดับในอาร์เรย์นี้ = กติกา "เดินหน้าอย่างเดียว" ของทั้งระบบ ไม่ใช่แค่ลำดับที่โชว์:
 // ทุกจุดที่ผลักดีลไปข้างหน้าเทียบด้วย stageIndex() ตัวล่างนี้ ("ถ้าอยู่ก่อนเป้าหมาย ค่อยดัน")
@@ -456,13 +457,91 @@ export function quoteLineMoney({ qty, unitPrice, discountType = null, discountVa
   return { discountType: type, discountValue: value, ...net };
 }
 
+/* ── "รวม VAT แล้ว" = VAT อยู่ในราคา ถอดออกจากยอดท้ายใบ (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md) ──
+   ⭐ ตัวเลือก vatRate 0 ไม่ได้แปลว่า "ไม่มี VAT" — ราคาที่กรอกรวม VAT 7% ไว้แล้ว ⇒ ระบบถอด VAT ให้
+     · ยอดรวมทั้งสิ้น = ยอดหลังหักส่วนลดท้ายใบ (เงินที่ลูกค้าจ่าย · ไม่บวกอะไรเพิ่ม)
+     · VAT          = ปัด2(ยอดรวมทั้งสิ้น × 7 ÷ 107) — คิด **จากยอดท้ายใบครั้งเดียว** ไม่ใช่ถอดรายบรรทัดแล้วรวม
+     · ก่อน VAT      = ยอดรวมทั้งสิ้น − VAT ⇒ บวกกลับได้ยอดเดิมทุกสตางค์
+   ⭐ เก็บ VAT ที่ถอดได้ลง `vatAmount` ⇒ ทุกจุดที่คิด "ก่อน VAT = totalAmount − vatAmount" (Actual · FC · ยอด Won ·
+     ยอดจ่ายก่อน VAT · รายงาน) ถูกเองโดยไม่ต้องแก้ทีละจุด · ฐาน (create_sales_order_draft ฯลฯ) คัดสี่ช่องนี้จากใบเสนอราคาตรง ๆ
+   🐞 ก่อนมตินี้ vatAmount = 0 ⇒ ใบ "รวม VAT แล้ว" นับยอดรวม VAT เป็นยอดก่อน VAT เกินจริง 7% ทุกจอ
+   ⚠️ ใบสั่งขายย้อนหลังยังไม่ถอด (`splitIncludedVat: false`) — ฐานของมันตรวจ `ยอดรวม − ส่วนลด + VAT = ยอดทั้งสิ้น`
+      ต้องแก้ RPC ก่อน (งานถัดไปตามมติเจ้าของ 03/12) */
+export const QUOTE_VAT_INCLUDED = 0;
+const INCLUDED_VAT_PERCENT = Math.round(EXCISE_VAT_RATE * 100); // 7 — อัตราเดียวกับ "+ VAT 7% ท้ายใบ"
+
+const toSatang = (n) => Math.round((Number(n) || 0) * 100);
+
+/** VAT ที่อยู่ในยอดรวม VAT — ปัด2(ยอด × 7 ÷ 107) คิดเป็นสตางค์จำนวนเต็ม (× 7 ÷ 107 ไม่มีวันลงครึ่งสตางค์พอดี ⇒ ไม่มีกรณีปัดกำกวม) */
+export function includedVatOf(grossAmount) {
+  return Math.round((toSatang(grossAmount) * INCLUDED_VAT_PERCENT) / (100 + INCLUDED_VAT_PERCENT)) / 100;
+}
+
+/** ราคาก่อน VAT ของยอดที่รวม VAT แล้ว — ปัด2(ยอด ÷ 1.07) · ใช้ **โชว์รายบรรทัดเท่านั้น** (ยอดจริงของใบคิดจากท้ายใบ) */
+export function preVatOfIncluded(grossAmount) {
+  return Math.round((toSatang(grossAmount) * 100) / (100 + INCLUDED_VAT_PERCENT)) / 100;
+}
+
+export const INCLUDED_VAT_LABEL = `VAT ${INCLUDED_VAT_PERCENT}% (รวมในราคาแล้ว)`;
+export const PRE_VAT_LABEL = 'มูลค่าก่อน VAT';
+
+/**
+ * ใบนี้ "รวม VAT แล้ว" และถอด VAT แล้วหรือไม่ — ตัวตัดสินของทุกจอ/ใบพิมพ์ที่ต้องแตกยอด "ก่อน VAT · VAT"
+ * · รู้ตัวเลือก (`vatRate` ของใบเสนอราคา) ⇒ 0 = รวม VAT แล้ว · ยกเว้น VAT 0 = ไม่มีอะไรให้แตก ⇒ false (โชว์แบบเดิม):
+ *   ใบที่ไม่ได้ถอด (ใบสั่งขายย้อนหลัง · ใบก่อนมติ 03/12 ที่ยังไม่ได้ไล่แก้ — ไม่โกหกว่าก่อน VAT = ยอดเต็ม) และใบยอดศูนย์
+ * · ไม่รู้ตัวเลือก (หัวใบสั่งขายไม่มีคอลัมน์ vatRate) ⇒ ดูจากรูปยอด: มี VAT แต่ยอดรวม = ยอดหลังหักส่วนลด (VAT ไม่ได้บวกเพิ่ม)
+ */
+export function vatIncludedOf({ vatRate, subtotal, discountAmount, vatAmount, totalAmount } = {}) {
+  const vat = toSatang(vatAmount);
+  const total = toSatang(totalAmount);
+  if (vatRate !== undefined && vatRate !== null && vatRate !== '') {
+    if (Number(vatRate) !== QUOTE_VAT_INCLUDED) return false;
+    return vat > 0;
+  }
+  return vat > 0 && Math.abs(toSatang(subtotal) - toSatang(discountAmount) - total) <= 1;
+}
+
+/**
+ * แถว VAT ของกล่องสรุปยอด แยกตามตำแหน่งเทียบ "ยอดรวมทั้งสิ้น"
+ * · ใบบวก VAT  = `beforeTotal` แถวเดิมแถวเดียว (VAT ก่อนยอดรวม — บวกแล้วได้ยอดรวม)
+ * · ใบรวม VAT แล้ว = `afterTotal` "มูลค่าก่อน VAT" + "VAT 7% (รวมในราคาแล้ว)" **ใต้** ยอดรวมทั้งสิ้น
+ *   — ลำดับเดียวกับใบพิมพ์ที่เจ้าของเลือก 03/12 (ยอดรวมไม่เปลี่ยน · สองแถวล่างคือยอดรวมที่แตกให้ดู ไม่ได้บวกเพิ่ม)
+ * @param doc `{ vatRate?, subtotal, discountAmount, vatAmount, totalAmount }`
+ * @param format ตัวจัดรูปเงิน (fmtMoney ของจอ)
+ */
+export function vatTotalsRows(doc = {}, format = (n) => String(n), { vatLabel = 'VAT' } = {}) {
+  if (!vatIncludedOf(doc)) {
+    /* ตัวเลือก "รวม VAT แล้ว" ที่ไม่มีอะไรให้แตก (ยอดศูนย์) = ไม่มีแถว VAT — แบบเดียวกับจอใบเสนอราคาก่อนมตินี้ */
+    const noRow = doc.vatRate !== undefined && doc.vatRate !== null && doc.vatRate !== '' && Number(doc.vatRate) === QUOTE_VAT_INCLUDED;
+    return { beforeTotal: noRow ? [] : [{ id: 'vat', label: vatLabel, value: format(Number(doc.vatAmount) || 0) }], afterTotal: [] };
+  }
+  const vat = Number(doc.vatAmount) || 0;
+  return {
+    beforeTotal: [],
+    afterTotal: [
+      { id: 'preVat', label: PRE_VAT_LABEL, value: format((toSatang(doc.totalAmount) - toSatang(vat)) / 100) },
+      { id: 'vat', label: INCLUDED_VAT_LABEL, value: format(vat) },
+    ],
+  };
+}
+
+/** แถว VAT แบบแถวเรียงเดียว — การ์ดสรุปด้านขวา (DocumentSummaryCard) ที่ยอดรวมอยู่หัวการ์ด ไม่ได้อยู่ในแถว */
+export function vatSummaryRows(doc = {}, format = (n) => String(n), options = {}) {
+  const { beforeTotal, afterTotal } = vatTotalsRows(doc, format, options);
+  return [...beforeTotal, ...afterTotal];
+}
+
 // รวมทั้งใบ (FM-SA-01): subtotal(หลังลดรายบรรทัด) − ส่วนลดท้ายใบ = ฐานภาษี → + VAT
-// vatRate default 0 = "ราคารวม VAT แล้ว" (ราคาบรรทัด = ราคาผลิตจาก master — มติ
-// 2026-07-19); เลือก 7 เมื่อต้องการบวก VAT แยกท้ายใบ. ทุกยอดปัดสตางค์ก่อนคืน.
-export function quoteTotals(lines = [], { discountType = null, discountValue = 0, vatRate = 0 } = {}) {
+// vatRate 0 = "ราคารวม VAT แล้ว" ⇒ ไม่บวก แต่ถอด VAT ที่อยู่ในยอดออกมาเก็บใน vatAmount (ดูหัวข้อข้างบน)
+// เลือก 7 เมื่อต้องการบวก VAT แยกท้ายใบ. ทุกยอดปัดสตางค์ก่อนคืน.
+// ⚠️ คืนสี่คีย์นี้เท่านั้น — ผู้เรียกกระจายผลลงแถวของฐานตรง ๆ (createQuotationDraft · PATCH ใบ · exciseQuotation)
+export function quoteTotals(lines = [], { discountType = null, discountValue = 0, vatRate = 0, splitIncludedVat = true } = {}) {
   const subtotal = round2(lines.reduce((sum, line) => sum + quoteLineNet(line).lineTotal, 0));
   const discountAmount = round2(discountAmountOf(subtotal, discountType, discountValue));
   const taxable = round2(subtotal - discountAmount);
+  if (toMoney(vatRate) === QUOTE_VAT_INCLUDED) {
+    return { subtotal, discountAmount, vatAmount: splitIncludedVat ? includedVatOf(taxable) : 0, totalAmount: taxable };
+  }
   const vatAmount = round2(taxable * (toMoney(vatRate) / 100));
   return { subtotal, discountAmount, vatAmount, totalAmount: round2(taxable + vatAmount) };
 }

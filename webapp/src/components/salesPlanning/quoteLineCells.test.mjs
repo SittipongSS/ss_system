@@ -127,7 +127,9 @@ test('⭐ ส่วนลดรายการ: ไม่ลด / % / บาท 
       ถูกถอด (VAT ย้ายมากล่องนี้) ⇒ ตัวเลือกต้องอยู่ใน QuoteLineCells ที่เดียว และสองฟอร์มต้องไม่มีกล่อง/ตัวเลือกของตัวเอง */
 test('⭐ 25/09: กล่องสรุปแบบแก้ได้มีตัวเดียว (QuoteLineTotalsEditor) · ตัวเลือก VAT อ่านจาก QUOTE_VAT_OPTIONS ใน QuoteLineCells', () => {
   const editor = slice(code(CELLS), 'export function QuoteLineTotalsEditor', '\n}\n');
-  assert.match(code(CELLS), /import \{ QUOTE_VAT_OPTIONS, quoteLineNet \} from "@\/lib\/salesPlanning"/);
+  /* ย้ายความคาดหวังโดยเจตนา (มติเจ้าของ 03/12/2026 "รวม VAT แล้ว" ถอดก่อน VAT · docs/vat-included-split.md): เพิ่ม preVatOfIncluded
+     ของ "ก่อน VAT x" ใต้ราคา/หน่วย — ตัวเลือก VAT ยังมาจาก QUOTE_VAT_OPTIONS ตัวเดียว */
+  assert.match(code(CELLS), /import \{ QUOTE_VAT_OPTIONS, preVatOfIncluded, quoteLineNet \} from "@\/lib\/salesPlanning"/);
   assert.match(editor, /QUOTE_VAT_OPTIONS\.map\(\(option\) => \(\s*\n\s*<option key=\{option\.value\} value=\{String\(option\.value\)\}>\{option\.label\}<\/option>/);
   assert.deepEqual(QUOTE_VAT_OPTIONS.map((o) => [o.value, o.label]), [[0, 'รวม VAT แล้ว'], [7, '+ VAT 7% ท้ายใบ']]);
   const editors = {
@@ -410,9 +412,12 @@ test('⭐ หัวตารางของขั้น ② = หัวตาร
   const propsOf = (src) => [...slice(src, '<QuoteLineMoneyCells', '/>').matchAll(/\n\s*([A-Za-z]+)(?==|\n)/g)].map((m) => m[1]);
   const quoteProps = propsOf(quoteSrc);
   const zoneProps = propsOf(zonesSrc);
-  assert.deepEqual(quoteProps, ['line', 'product', 'editable', 'onPatch', 'name', 'showPacks', 'packEdit']);
+  /* ย้ายความคาดหวังโดยเจตนา (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md): ใบเสนอราคาส่ง `vatIncluded` ("ก่อน VAT x" ใต้ราคา/หน่วย)
+     — ขั้น ② ของใบย้อนหลัง **ไม่ส่ง** โดยตั้งใจ: ใบย้อนหลังยังไม่ถอด VAT (RPC 0374 ตรวจยอดแบบเดิม · งานถัดไปตามมติเดียวกัน)
+     ⇒ เป็น prop ตัวเดียวที่ใบเสนอราคามีแต่ขั้น ② ไม่มี */
+  assert.deepEqual(quoteProps, ['line', 'product', 'editable', 'onPatch', 'name', 'vatIncluded', 'showPacks', 'packEdit']);
   assert.deepEqual(zoneProps, ['line', 'product', 'editable', 'onPatch', 'name', 'driftNote', 'amountPending', 'registryPriceOnly', 'qtyNote', 'showPacks', 'packEdit']);
-  for (const prop of quoteProps) assert.ok(zoneProps.includes(prop), `ขั้น ② ต้องส่ง ${prop} เหมือนใบเสนอราคา`);
+  for (const prop of quoteProps.filter((name) => name !== 'vatIncluded')) assert.ok(zoneProps.includes(prop), `ขั้น ② ต้องส่ง ${prop} เหมือนใบเสนอราคา`);
   assert.deepEqual(zoneProps.filter((prop) => !quoteProps.includes(prop)), ['driftNote', 'amountPending', 'registryPriceOnly', 'qtyNote']);
   const PACK_PAIR = /\n\s*showPacks=\{showPacks\}\n\s*packEdit=\{packView\?\.rows\[index\]\}\n\s*$/;
   for (const [file, src] of [[LINE_ITEMS, quoteSrc], [ZONES, zonesSrc]]) {
@@ -693,7 +698,8 @@ test('⭐ ตารางฝั่งอ่าน (ใบสั่งขาย �
   assert.match(body, /<td data-label="หน่วย">\{naText\(packLineUnit\(line, line\.unit\)\)\}<\/td>/);
   /* เซลล์เดิมอีกสี่ช่องไม่ถูกแตะ */
   assert.match(body, /<td className="num mono" data-label="จำนวน">\{naText\(line\.qty\)\}<\/td>/);
-  assert.match(body, /<td className="num mono" data-label="ราคาต่อหน่วย">\{fmtMoney\(line\.unitPrice\)\}<\/td>/);
+  /* ย้ายความคาดหวังโดยเจตนา (มติเจ้าของ 03/12/2026): ใบ "รวม VAT แล้ว" มี "ก่อน VAT x" ใต้ราคาต่อหน่วย — ผู้เรียกไม่ส่ง vatIncluded = เซลล์เดิม */
+  assert.match(body, /<td className="num mono" data-label="ราคาต่อหน่วย">\s*\{fmtMoney\(line\.unitPrice\)\}\s*\{vatIncluded && Number\(line\.unitPrice\) > 0 \? <span className=\{styles\.preVatNote\}>ก่อน VAT \{fmtMoney\(preVatOfIncluded\(line\.unitPrice\)\)\}<\/span> : null\}\s*<\/td>/);
   assert.match(body, /data-label="รวม">\{fmtMoney\(line\.lineTotal\)\}<\/td>/);
   /* แถวว่าง: ไม่มีบรรทัด = ไม่มีคอลัมน์แพ็ค ⇒ colSpan เดิม */
   assert.match(body, /<td colSpan=\{7\} className=\{styles\.emptyRows\}>/);

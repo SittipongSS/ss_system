@@ -41,8 +41,9 @@ export const quotationBaseKey = (quotation) => quotation?.baseNumber || quotatio
 
 /* ยอดที่จะกลายเป็น FC — **ก่อน VAT** ให้เข้าคู่กับ `wonValue` (0284) และ
  * `sales_orders.actualAmount` (0328) ไม่งั้น forecastVariance กลายเป็นเงา VAT
- * ⚠️ ใบที่ vatRate = 0 คือ "ราคารวม VAT แล้ว" (createQuotationDraft.js) ⇒ ตัวนี้จะคืน
- *    ยอดเต็ม · เป็นพฤติกรรมเดียวกับเส้น Won/Actual วันนี้ ไม่ใช่ของใหม่ที่นี่ */
+ * ⭐ ใบที่ vatRate = 0 คือ "ราคารวม VAT แล้ว" — ตั้งแต่มติเจ้าของ 03/12/2026 (docs/vat-included-split.md)
+ *    quoteTotals ถอด VAT ที่อยู่ในราคาลง vatAmount ⇒ ตัวนี้คืนยอดก่อน VAT ถูกต้องเหมือนใบบวก VAT
+ *    (ก่อนมตินี้ vatAmount = 0 ⇒ คืนยอดเต็ม เกินจริง 7% · ใบเก่าไล่แก้ด้วย scripts/backfill-vat-included-split.mjs) */
 export const forecastValueOfQuotation = (quotation) => quotationWonAmount(quotation);
 
 export const isForecastPinned = (deal) => Boolean(deal?.forecastPinnedAt);
