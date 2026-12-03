@@ -72,6 +72,7 @@ import {
   QuoteLineServiceRounds, QuoteLineTotalsEditor, QuoteLinesEmptyRow, QuoteLinesTable,
 } from "@/components/salesPlanning/QuoteLineCells";
 import { fmtNumber } from "@/lib/format";
+import { QUOTE_VAT_INCLUDED } from "@/lib/salesPlanning";
 import { lineIsServicePackage } from "@/lib/sales/serviceOrders";
 import { quoteLineFromProduct } from "@/lib/sales/quoteLines";
 import {
@@ -493,6 +494,8 @@ export default function WizardZonesStep({
                   registryPriceOnly
                   /* ⭐ ข้อความใต้ช่องจำนวนมีที่เดียว: เหตุที่จอรู้เอง (1.5 / 0) ก่อน แล้วค่อยข้อที่แผนตีกลับ (เช่นยังว่าง) */
                   qtyNote={amount.qtyNote || bad.qty || null}
+                  /* "รวม VAT แล้ว" = "ก่อน VAT x" ใต้ราคา/หน่วย แบบฟอร์มใบเสนอราคา (มติเจ้าของ 03/12/2026 · mig 0442) */
+                  vatIncluded={state.vatRate === QUOTE_VAT_INCLUDED}
                   showPacks={showPacks}
                   packEdit={packView?.rows[index]}
                 />
@@ -529,6 +532,7 @@ export default function WizardZonesStep({
         discountNote={discountIssue}
         vatId={historicalFieldAnchorId("vatRate")}
         discountId={historicalFieldAnchorId("discount")}
+        breakdownRows={totals.breakdownRows}
       />
       {moneyView.ok ? null : <p className={styles.totalsReason}>{moneyView.reason}</p>}
 

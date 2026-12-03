@@ -1,6 +1,7 @@
 /* ไล่แก้ย้อนหลัง: ใบ "รวม VAT แล้ว" ที่เก็บ VAT 0 (มติเจ้าของ 03/12/2026 "แก้ย้อนหลังด้วย" · docs/vat-included-split.md)
  *
- * ใบเสนอราคา → ใบสั่งขายของใบนั้น → ดีลที่ FC เดินตามใบ · กติกาว่าแถวไหนแก้ / แก้เป็นอะไร อยู่ใน
+ * ใบเสนอราคา → ใบสั่งขายของใบนั้น → ดีลที่ FC เดินตามใบ → ใบสั่งขายย้อนหลังที่เลือก "รวม VAT แล้ว" (mig 0442)
+ * · กติกาว่าแถวไหนแก้ / แก้เป็นอะไร อยู่ใน
  * src/lib/sales/vatIncludedBackfill.js (มีเทสต์ครอบ) — สคริปต์นี้ อ่าน → โชว์ → เขียน เท่านั้น
  *
  * ⚠️ รันหลัง deploy โค้ดของมติเดียวกันขึ้น production แล้วเท่านั้น — ก่อนนั้นจอ/ใบพิมพ์ยังอ่านแบบเดิม และการบันทึกใบอีกครั้ง
@@ -55,9 +56,13 @@ const deals = quoteIds.length ? await read('ดีล', fetchAllResult(() => sup
   .select('id, code, stage, "projectValue", "wonValue", "forecastSource", "forecastQuotationId", "forecastPinnedAt"')
   .in('forecastQuotationId', quoteIds).order('id', { ascending: true }))) : [];
 
-const plan = planVatIncludedBackfill({ quotes, orders, deals });
+/* ใบสั่งขายย้อนหลังทั้งหมด (ฐานจริง 03/12: 4 ใบ) — ตัวเลือก VAT อยู่ใน metadata.historicalIntake ⇒ กรองที่กติกา ไม่ใช่ที่คำค้น */
+const historicalOrders = await read('ใบสั่งขายย้อนหลัง', fetchAllResult(() => supabase.from('sales_orders')
+  .select('*, lines:sales_order_lines(*)').eq('origin', 'historical').order('id', { ascending: true })));
 
-console.log(`ใบเสนอราคา "รวม VAT แล้ว" ${quotes.length} ใบ · ใบสั่งขายของใบเหล่านั้น ${orders.length} ใบ · ดีลที่ FC ชี้ไป ${deals.length} ใบ`);
+const plan = planVatIncludedBackfill({ quotes, orders, deals, historicalOrders });
+
+console.log(`ใบเสนอราคา "รวม VAT แล้ว" ${quotes.length} ใบ · ใบสั่งขายของใบเหล่านั้น ${orders.length} ใบ · ดีลที่ FC ชี้ไป ${deals.length} ใบ · ใบสั่งขายย้อนหลัง ${historicalOrders.length} ใบ`);
 console.log(`\nใบเสนอราคาที่ต้องแก้ ${plan.quotes.length} ใบ`);
 for (const t of plan.quotes) {
   const pre = Number(t.row.totalAmount) - t.patch.vatAmount;
@@ -71,11 +76,15 @@ console.log(`\nดีลที่ต้องแก้ FC ${plan.deals.length} �
 for (const t of plan.deals) {
   console.log(`  ${t.row.code} [${t.row.stage}] FC ${money(t.row.projectValue)} → ${money(t.patch.projectValue)} · ตามใบ ${t.quote.quoteNumber}`);
 }
+console.log(`\nใบสั่งขายย้อนหลัง "รวม VAT แล้ว" ที่ต้องแก้ ${plan.historicalOrders.length} ใบ`);
+for (const t of plan.historicalOrders) {
+  console.log(`  ${t.row.orderNumber} [${t.row.status}] VAT 0.00 → ${money(t.patch.vatAmount)}${'actualAmount' in t.patch ? ` · Actual ${money(t.row.actualAmount)} → ${money(t.patch.actualAmount)}` : ''}${t.patch.approvalFingerprint ? ' · คิดลายนิ้วมือใหม่' : ''}`);
+}
 if (plan.skipped.length) {
   console.log(`\nไม่แตะ (ต้องดูเอง) ${plan.skipped.length} แถว`);
   for (const s of plan.skipped) console.log(`  ${s.kind} ${s.number}: ${s.reason}`);
 }
-const total = plan.quotes.length + plan.orders.length + plan.deals.length;
+const total = plan.quotes.length + plan.orders.length + plan.deals.length + plan.historicalOrders.length;
 if (!apply) {
   console.log('\nนี่คือการซ้อม — ใส่ --apply เพื่อเขียนจริง');
   process.exit(0);
@@ -89,6 +98,7 @@ writeFileSync(backupPath, JSON.stringify([
   ...backup(plan.quotes, 'quotations', 'quoteNumber'),
   ...backup(plan.orders, 'sales_orders', 'orderNumber'),
   ...backup(plan.deals, 'sales_deals', 'code'),
+  ...backup(plan.historicalOrders, 'sales_orders', 'orderNumber'),
 ], null, 2));
 console.log(`\nสำรองค่าเดิมไว้ที่ ${backupPath}`);
 
@@ -118,6 +128,7 @@ async function write(table, entityType, t, label) {
 for (const t of plan.quotes) await write('quotations', 'quotation', t, 'quoteNumber');
 for (const t of plan.orders) await write('sales_orders', 'sales_order', t, 'orderNumber');
 for (const t of plan.deals) await write('sales_deals', 'sales_deal', t, 'code');
+for (const t of plan.historicalOrders) await write('sales_orders', 'sales_order', t, 'orderNumber');
 
 /* ตรวจหลังเขียน: ดีลของใบสั่งขายที่แก้ ต้องได้ wonValue ใหม่จากทริกเกอร์ */
 const dealIds = [...new Set(plan.orders.map((t) => t.row.dealId).filter(Boolean))];

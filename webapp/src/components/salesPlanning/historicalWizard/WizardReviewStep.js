@@ -196,6 +196,8 @@ export default function WizardReviewStep({
           showInstallationPoint
           summaryRows={totals.rows}
           grandTotal={totals.grandTotal}
+          vatIncluded={totals.vatIncluded}
+          breakdownRows={totals.breakdownRows}
         />
       </section>
 

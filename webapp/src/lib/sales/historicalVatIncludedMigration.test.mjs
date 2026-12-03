@@ -1,0 +1,89 @@
+// ── ยามตัวหนังสือของ mig 0442 (ใบสั่งขายย้อนหลัง "รวม VAT แล้ว" ถอด VAT · มติเจ้าของ 03/12/2026 ข้อ 4 · docs/vat-included-split.md) ──
+//
+// ⭐ 0442 **ไม่สร้างฟังก์ชัน** — ปะสามตัวที่รันอยู่ด้วย pg_get_functiondef (แบบ 0394/0409):
+//      create_historical_sales_order · update_historical_sales_order (0374)  M1 ด่านเงินหัวใบรับรูป "รวม VAT แล้ว"
+//      remove_historical_sales_order_line (0366)                            M2 ถอดบรรทัดของใบรวม VAT = ถอด VAT ใหม่ ไม่บวกซ้อน
+// ⚠️ อ่านตัวหนังสือ SQL เท่านั้น — ไม่ต่อฐาน · พฤติกรรมจริงพิสูจน์บนฮาร์เนส PGlite นอกรีโป
+//    (mockups/so-service-lines/pglite-harness/harness-0442.mjs — 30 กรณี)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { includedVatOf } from '../salesPlanning.js';
+
+const MIGRATIONS = new URL('../../../supabase/migrations/', import.meta.url);
+const FILE = '0442_historical_so_vat_included.sql';
+const read = (name) => readFileSync(new URL(name, MIGRATIONS), 'utf8');
+const SQL = read(FILE);
+const stripComments = (sql) => sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+const FNS = {
+  create_historical_sales_order: { owner: '0374_historical_so_approval_flow.sql', marker: '0442/M1' },
+  update_historical_sales_order: { owner: '0374_historical_so_approval_flow.sql', marker: '0442/M1' },
+  remove_historical_sales_order_line: { owner: '0366_sales_order_line_remove.sql', marker: '0442/M2' },
+};
+const ANCHOR_M1 = "IF abs(v_subtotal - v_discount + v_vat - v_total) > 0.01 THEN RAISE EXCEPTION 'historical_so_money_mismatch'; END IF;";
+const ANCHOR_M2 = 'v_subtotal := round(v_subtotal, 2);';
+
+/* ผู้นิยามล่าสุด (ข้อความ CREATE … FUNCTION public.<ชื่อ>( นอกคอมเมนต์) — ไฟล์หลังจากนี้ที่นิยามทับทั้งก้อน = ยามนี้แดง
+   (เนื้อใหม่ต้องพกด่านสองรูปของ M1/M2 ไปด้วย ไม่งั้นใบย้อนหลัง "รวม VAT แล้ว" บันทึกไม่ได้อีก) */
+function latestDefinitionOf(fnName) {
+  const re = new RegExp(`CREATE\\s+(OR\\s+REPLACE\\s+)?FUNCTION\\s+public\\.${fnName}\\s*\\(`);
+  const owners = readdirSync(MIGRATIONS).filter((name) => name.endsWith('.sql')).sort()
+    .filter((name) => re.test(stripComments(read(name))));
+  const file = owners[owners.length - 1];
+  const sql = read(file);
+  const from = sql.lastIndexOf(`CREATE OR REPLACE FUNCTION public.${fnName}(`);
+  return { file, body: sql.slice(from, sql.indexOf('\n$$;', from)) };
+}
+const count = (text, needle) => text.split(needle).length - 1;
+/* บล็อกที่ปะ (ในตัวไฟล์หลัง BEGIN — หัวไฟล์มีป้ายเดียวกันในรูปถอยกลับ) */
+const BODY = SQL.slice(SQL.indexOf('\nBEGIN;'));
+const blockOf = (marker) => {
+  const from = BODY.indexOf(`-- ${marker} ▶`);
+  assert.ok(from >= 0, marker);
+  return BODY.slice(from, BODY.indexOf(`-- ${marker} ◀$rp$`, from));
+};
+
+test('0442 ไม่นิยามฟังก์ชันเอง และไม่เอ่ย "FUNCTION public." — เจ้าของนิยามล่าสุดของสามตัวยังเป็น 0374 / 0374 / 0366', () => {
+  assert.ok(!SQL.includes('FUNCTION public.'), 'ยาม "นิยามล่าสุด" ของหลายเทสต์หาด้วยข้อความนี้');
+  assert.doesNotMatch(stripComments(SQL), /CREATE\s+(OR\s+REPLACE\s+)?FUNCTION/i);
+  for (const [fn, { owner }] of Object.entries(FNS)) assert.equal(latestDefinitionOf(fn).file, owner, fn);
+});
+
+test('anchor เจอครั้งเดียวพอดีในเนื้อที่ 0442 ปะ (ตัวหนังสือ repo) — ปะไม่ได้ = ทั้งไฟล์ถอยบนฐานจริง', () => {
+  for (const [fn, { marker }] of Object.entries(FNS)) {
+    const { body } = latestDefinitionOf(fn);
+    assert.equal(count(body, marker === '0442/M1' ? ANCHOR_M1 : ANCHOR_M2), 1, fn);
+  }
+  /* regex ของแถวปะ = anchor ตัวเดียวกัน (escape ครบ) */
+  assert.equal(count(SQL, String.raw`$re$IF abs\(v_subtotal - v_discount \+ v_vat - v_total\) > 0\.01 THEN RAISE EXCEPTION 'historical_so_money_mismatch'; END IF;$re$`), 2);
+  assert.equal(count(SQL, String.raw`$re$v_subtotal := round\(v_subtotal, 2\);$re$`), 1);
+});
+
+test('M1 ของ create กับ update เป็นบล็อกเดียวกันทุกตัวอักษร · รูปบวก VAT เดิมยังอยู่ · รูปรวม VAT ผูกกับตัวเลือกของใบ', () => {
+  const rows = [...SQL.matchAll(/\$rp\$-- 0442\/M1 ▶[\s\S]*?-- 0442\/M1 ◀\$rp\$/g)].map((m) => m[0]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0], rows[1]);
+  const block = blockOf('0442/M1');
+  assert.ok(block.includes('IF abs(v_subtotal - v_discount + v_vat - v_total) > 0.01'), 'รูปบวก VAT เดิม');
+  assert.ok(block.includes("COALESCE(p_header->'intake'->>'vatRate', '') = '0'"), 'รูปรวม VAT เฉพาะใบที่เลือก "รวม VAT แล้ว"');
+  assert.ok(block.includes('abs(v_subtotal - v_discount - v_total) <= 0.01'));
+  assert.ok(block.includes('abs(v_vat - round(v_total * 7 / 107, 2)) <= 0.01'));
+  assert.ok(block.includes("RAISE EXCEPTION 'historical_so_money_mismatch'"), 'รหัสเดิม — ข้อความไทยของจอใช้ต่อได้');
+});
+
+test('M2: ใบรูปรวม VAT (มี VAT · ยอดรวม = ยอดทั้งสิ้น) ⇒ ยอดใหม่ = ยอดรวมที่เหลือ · VAT ถอดใหม่ · ใบอื่นเดินสูตรสัดส่วนเดิม', () => {
+  const block = blockOf('0442/M2');
+  assert.match(block, /IF COALESCE\(v_order\."vatAmount", 0\) > 0\s+AND abs\(COALESCE\(v_order\.subtotal, 0\) - COALESCE\(v_order\."totalAmount", 0\)\) <= 0\.01 THEN/);
+  assert.match(block, /v_total := v_subtotal;\s+v_vat\s+:= round\(v_total \* 7 \/ 107, 2\);/);
+  /* แทรกหลังบรรทัด anchor — บรรทัดเดิมคงอยู่หัวบล็อก ไม่ถูกกลืน */
+  assert.ok(SQL.includes(`$rp$${ANCHOR_M2}\n  -- 0442/M2 ▶`));
+});
+
+test('สูตร SQL = includedVatOf ของจอ (ปัด2(ยอด × 7 ÷ 107)) — ตัวอย่างในเอกสารและฮาร์เนส', () => {
+  /* Postgres round(numeric, 2) ปัดครึ่งขึ้น · JS คิดเป็นสตางค์จำนวนเต็ม — × 7 ÷ 107 ไม่มีวันลงครึ่งสตางค์พอดี ⇒ ได้ค่าเดียวกัน */
+  const sqlRound = (total) => Math.round(Math.round(total * 100) * 7 / 107) / 100;
+  for (const [total, vat] of [[63000, 4121.5], [42000, 2747.66], [60000, 3925.23], [37800, 2472.9], [300, 19.63], [270, 17.66]]) {
+    assert.equal(includedVatOf(total), vat, String(total));
+    assert.equal(sqlRound(total), vat, String(total));
+  }
+});

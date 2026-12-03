@@ -762,6 +762,9 @@ test('ไฟล์ถ้อยคำ pure — ไม่อ่านนาฬิ�
     '@/lib/sales/paymentCoverage', '@/lib/sales/salesOrderPayments',
     /* มติเจ้าของ 29/09: คำเรียกรอบ "จำนวนรอบบริการ" (SERVICE_ROUNDS_LABEL) มาจากตัวตัดสินงานบริการฝั่ง client ที่เดียว */
     '@/lib/sales/serviceOrders',
+    /* มติเจ้าของ 03/12/2026 (mig 0442): ตัวตัดสิน "รวม VAT แล้ว" (vatIncludedOf) + ป้ายใต้ยอดรวม (PRE_VAT_LABEL · INCLUDED_VAT_LABEL)
+       ตัวเดียวกับใบเสนอราคา/ใบพิมพ์ — ไฟล์ล้วนฝั่ง client */
+    '@/lib/salesPlanning',
   ]);
   /* ไฟล์ที่เพิ่มเองก็ล้วน: import แค่ format · หน่วย · linePacks (ยามของมันอยู่ที่ linePackView.test.mjs) */
 });
@@ -783,6 +786,15 @@ test('โมดัลอนุมัติ: ใบที่มีส่วนล
   assert.ok(included.checklist.includes(
     'ยอดรวมทั้งสิ้น: ฿37,800.00 — ยอดรวมสินค้า/บริการ ฿42,000.00 · หัก ส่วนลด ฿4,200.00 · รวม VAT แล้ว',
   ), included.checklist.join('\n'));
+  /* ⭐ มติเจ้าของ 03/12/2026 (mig 0442): "รวม VAT แล้ว" ที่ถอด VAT แล้ว — VAT อยู่ในยอดรวม ไม่ได้บวกเพิ่ม ⇒ บอกก่อน VAT + VAT ที่รวมอยู่
+     (37,800 × 7 ÷ 107 = 2,472.90 · ก่อน VAT 35,327.10) · ห้ามคำ "ภาษีมูลค่าเพิ่ม x" ซึ่งอ่านเป็นยอดบวกเพิ่ม */
+  const split = collect(historicalApprovalFacts(
+    { ...ORDER, subtotal: 42000, discountAmount: 4200, vatAmount: 2472.9, totalAmount: 37800 },
+    { ...EXTRAS, installments: [] },
+  ));
+  assert.ok(split.checklist.includes(
+    'ยอดรวมทั้งสิ้น: ฿37,800.00 — ยอดรวมสินค้า/บริการ ฿42,000.00 · หัก ส่วนลด ฿4,200.00 · มูลค่าก่อน VAT ฿35,327.10 · VAT 7% (รวมในราคาแล้ว) ฿2,472.90',
+  ), split.checklist.join('\n'));
   /* ไม่มีส่วนลด = บรรทัดเดิมทุกตัวอักษร (ใบที่คีย์ก่อน 25/09 ไม่เปลี่ยนหน้าตา) */
   const none = collect(historicalApprovalFacts({ ...ORDER, discountAmount: 0 }, EXTRAS));
   assert.ok(none.checklist.some((line) => line.startsWith('ยอดรวมทั้งสิ้น:') && !line.includes('หัก ส่วนลด')));

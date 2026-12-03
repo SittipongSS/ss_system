@@ -50,8 +50,8 @@ test('⭐ historicalLinesMoney = quoteLineMoney ต่อบรรทัด + qu
     assert.deepEqual(money.lines.map((l) => [l.discountType, l.discountValue]), quote.map((l) => [l.discountType, l.discountValue]));
     assert.deepEqual(
       { subtotal: money.subtotal, discountAmount: money.discountAmount, vatAmount: money.vatAmount, totalAmount: money.totalAmount },
-      // ใบย้อนหลังยังไม่ถอด VAT ของ "รวม VAT แล้ว" (RPC 0374 ตรวจยอดแบบบวก VAT · งานถัดไปตามมติ 03/12/2026)
-      quoteTotals(quote, { vatRate, splitIncludedVat: false }),
+      // ย้ายความคาดหวังโดยเจตนา (มติเจ้าของ 03/12/2026 ข้อ 4 · mig 0442): ใบย้อนหลังถอด VAT ของ "รวม VAT แล้ว" เหมือนใบเสนอราคาแล้ว
+      quoteTotals(quote, { vatRate }),
     );
   }
   assert.deepEqual(historicalLinesMoney([rows[1]]).lines[0], quoteLineMoney(rows[1]));
@@ -65,7 +65,7 @@ test('⭐ historicalLinesMoney = quoteLineMoney ต่อบรรทัด + qu
       const money = historicalLinesMoney(rows, vatRate, discount);
       assert.deepEqual(
         { subtotal: money.subtotal, discountAmount: money.discountAmount, vatAmount: money.vatAmount, totalAmount: money.totalAmount },
-        quoteTotals(quote, { vatRate, ...discount, splitIncludedVat: false }),
+        quoteTotals(quote, { vatRate, ...discount }),
         JSON.stringify({ vatRate, ...discount }),
       );
       assert.deepEqual(money.lines, historicalLinesMoney(rows, vatRate).lines, 'ส่วนลดท้ายใบไม่แตะบรรทัด');
@@ -199,7 +199,10 @@ test('v2 ⭐⭐ ตัวอย่างเจ้าของ: 1 ชุด × 12
   assert.equal(vat7.header.actualAmount, 42000);
   const vat0 = ownerExample(0);
   assert.deepEqual(vat0.errors, []);
-  assert.deepEqual([vat0.header.subtotal, vat0.header.vatAmount, vat0.header.totalAmount], [42000, 0, 42000]);
+  /* ย้ายความคาดหวังโดยเจตนา (มติเจ้าของ 03/12/2026 ข้อ 4 · mig 0442): "รวม VAT แล้ว" ยอดทั้งสิ้นเท่าเดิม 42,000 แต่ถอด VAT
+     = ปัด2(42,000 × 7 ÷ 107) = 2,747.66 ⇒ Actual = ยอดก่อน VAT 39,252.34 (เดิม VAT 0 · Actual 42,000 เกินจริง 7%) */
+  assert.deepEqual([vat0.header.subtotal, vat0.header.vatAmount, vat0.header.totalAmount], [42000, 2747.66, 42000]);
+  assert.equal(vat0.header.actualAmount, 39252.34);
   // 🐞 สิ่งที่ปุ่มลัดเดิมเสนอ (3,500 × 12 × 12 = 504,000) ต้องไม่มีทางเกิดจากแผน
   assert.notEqual(vat0.header.subtotal, 504000);
 });
@@ -264,7 +267,7 @@ test('v2 เงินทั้งใบ = quoteTotals ของบรรทั�
       ] });
       const tag = JSON.stringify({ vatRate, ...discount });
       assert.deepEqual(plan.errors, [], tag);
-      const expected = quoteTotals(plan.lines, { vatRate, ...discount, splitIncludedVat: false });
+      const expected = quoteTotals(plan.lines, { vatRate, ...discount });
       assert.deepEqual(
         { subtotal: plan.header.subtotal, discountAmount: plan.header.discountAmount, vatAmount: plan.header.vatAmount, totalAmount: plan.header.totalAmount },
         expected,
@@ -272,9 +275,15 @@ test('v2 เงินทั้งใบ = quoteTotals ของบรรทั�
       );
       if (!discount.discountType) assert.equal(plan.header.discountAmount, 0, 'ไม่เลือกส่วนลดท้ายใบ = ไม่ลด');
       assert.equal(plan.lines.reduce((s, l) => s + satang(l.lineTotal), 0), satang(plan.header.subtotal), tag);
-      // สมการหัวใบของฐาน (0374 ⑦): ยอดรวม − ส่วนลด + VAT = ยอดทั้งสิ้น (คลาดได้ 1 สตางค์)
+      /* สมการหัวใบของฐาน (0374 ⑦ + 0442/M1 · คลาดได้ 1 สตางค์): บวก VAT ⇒ ยอดรวม − ส่วนลด + VAT = ยอดทั้งสิ้น ·
+         รวม VAT แล้ว ⇒ ยอดรวม − ส่วนลด = ยอดทั้งสิ้น และ VAT = ปัด2(ยอดทั้งสิ้น × 7 ÷ 107) (มติเจ้าของ 03/12/2026) */
       const { subtotal, discountAmount, vatAmount, totalAmount } = plan.header;
-      assert.ok(Math.abs(satang(subtotal) - satang(discountAmount) + satang(vatAmount) - satang(totalAmount)) <= 1, tag);
+      if (vatRate === 0) {
+        assert.ok(Math.abs(satang(subtotal) - satang(discountAmount) - satang(totalAmount)) <= 1, tag);
+        assert.ok(Math.abs(satang(vatAmount) - Math.round(satang(totalAmount) * 7 / 107)) <= 1 && satang(vatAmount) > 0, tag);
+      } else {
+        assert.ok(Math.abs(satang(subtotal) - satang(discountAmount) + satang(vatAmount) - satang(totalAmount)) <= 1, tag);
+      }
       assert.equal(plan.header.actualAmount, Math.max(0, Math.round((totalAmount - vatAmount) * 100) / 100), 'Actual = ยอดหลังส่วนลด ก่อน VAT');
     }
   }
@@ -335,9 +344,10 @@ test('v2 ⭐ ส่วนลดท้ายใบ: ไม่เลือก = 0 
   const percent = discountPlan({ discountType: 'percent', discountValue: 10 });
   assert.deepEqual(percent.errors, []);
   assert.deepEqual(moneyOf(percent), { subtotal: 42000, discountAmount: 4200, vatAmount: 2646, totalAmount: 40446, actualAmount: 37800 });
-  // รวม VAT แล้ว (0) — ส่วนลดหักตรงจากยอด ไม่มี VAT ท้ายใบ
+  /* รวม VAT แล้ว (0) — ส่วนลดหักตรงจากยอด ไม่มี VAT บวกท้ายใบ · ย้ายความคาดหวังโดยเจตนา (มติเจ้าของ 03/12/2026 ข้อ 4 · mig 0442):
+     VAT ถอดจากยอดหลังหัก = ปัด2(37,800 × 7 ÷ 107) = 2,472.90 ⇒ Actual = 35,327.10 (เดิม VAT 0 · Actual 37,800) */
   assert.deepEqual(moneyOf(discountPlan({ discountType: 'percent', discountValue: 10 }, { vatRate: 0 })),
-    { subtotal: 42000, discountAmount: 4200, vatAmount: 0, totalAmount: 37800, actualAmount: 37800 });
+    { subtotal: 42000, discountAmount: 4200, vatAmount: 2472.9, totalAmount: 37800, actualAmount: 35327.1 });
   // ค่าจากช่องกรอกเป็นสตริง · ทศนิยมเกินสองตำแหน่งปัดเป็นสตางค์ (ค่าที่เก็บ = ค่าที่คิด)
   assert.deepEqual(moneyOf(discountPlan({ discountType: 'amount', discountValue: '1000' })), moneyOf(amount));
   assert.equal(discountPlan({ discountType: 'amount', discountValue: '999.999' }).header.discountValue, 1000);
