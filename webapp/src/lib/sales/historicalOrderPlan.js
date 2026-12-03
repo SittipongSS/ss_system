@@ -115,10 +115,11 @@ export function historicalLinesMoney(rows = [], vatRate = 0, discount = {}) {
     unitPrice: row?.unitPrice,
     discountType: lines[index].discountType,
     discountValue: lines[index].discountValue,
-  /* ⚠️ `splitIncludedVat: false` — ใบย้อนหลังยัง **ไม่ถอด** VAT ของตัวเลือก "รวม VAT แล้ว" (VAT = 0 แบบก่อนมติ 03/12/2026)
-     เพราะ RPC create/update ของ 0374 ตรวจ `|ยอดรวม − ส่วนลด + VAT − ยอดทั้งสิ้น| ≤ 0.01` ⇒ ถอดแล้วบันทึกไม่ผ่าน
-     (`historical_so_money_mismatch`) · เจ้าของให้แยกเป็นงานถัดไป (docs/vat-included-split.md §งานถัดไป) */
-  })), { vatRate, discountType, discountValue: discountType ? discount.discountValue : 0, splitIncludedVat: false });
+  /* ⭐ "รวม VAT แล้ว" ถอด VAT เหมือนใบเสนอราคา (มติเจ้าของ 03/12/2026 ข้อ 4 · docs/vat-included-split.md):
+     VAT = ปัด2(ยอดทั้งสิ้น × 7 ÷ 107) · ยอดทั้งสิ้นเท่าเดิม ⇒ Actual = ยอดทั้งสิ้น − VAT = ยอดก่อน VAT
+     ⚠️ ต้องรัน mig 0442 ก่อน deploy — ด่านเงินของ RPC สร้าง/แก้ (0374 ⑦) รับรูปนี้ตั้งแต่ 0442 (M1) เท่านั้น
+        ฐานที่ยังไม่รัน = `historical_so_money_mismatch` ทุกใบที่เลือก "รวม VAT แล้ว" (ดัง ไม่มีอะไรลงฐาน) */
+  })), { vatRate, discountType, discountValue: discountType ? discount.discountValue : 0 });
   return { lines, ...totals };
 }
 

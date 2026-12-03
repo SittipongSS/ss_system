@@ -12,7 +12,10 @@
  *   3. ดีลที่ FC เดินตามใบนั้น (forecastSource 'quotation'): projectValue = ยอดก่อน VAT ของใบ (`quotationWonAmount`)
  * ⭐ ใบที่อนุมัติแล้ว: ลายนิ้วมือการอนุมัติเก็บ vatAmount ไว้ ⇒ คิดใหม่ **เฉพาะเมื่อค่าที่เก็บตรงกับเนื้อหาเดิม**
  *    (ไม่งั้นใบที่อนุมัติแล้วทุกใบกลายเป็น "ถูกแก้หลังอนุมัติ" · ใบที่ไม่ตรงอยู่แล้ว = ไม่แตะ แล้วรายงาน)
- * ⛔ ไม่แตะ: ใบสั่งขายย้อนหลัง (ยังไม่ถอด VAT — งานถัดไป) · Actual รายงวด / Actual ที่ไม่เท่ายอดรวม · ดีลที่ FC กรอกมือหรือปักหมุด
+ * ⭐ ชั้นที่ 4 — ใบสั่งขายย้อนหลัง (มติข้อ 4 · mig 0442): ใบที่ผู้คีย์เลือก "รวม VAT แล้ว" (`metadata.historicalIntake.vatRate` = 0)
+ *    และยังเก็บ VAT 0 ⇒ VAT = ปัด2(ยอดทั้งสิ้น × 7 ÷ 107) + Actual = ยอดทั้งสิ้น − VAT (กติกา Actual เดียวกับชั้นที่ 2)
+ *    · ไม่มีดีลให้แก้ — Actual ของใบย้อนหลังไม่เข้าดีล (กรองออกตั้งแต่ 0360)
+ * ⛔ ไม่แตะ: ใบสั่งขายย้อนหลังที่ไม่ได้เลือก "รวม VAT แล้ว" / ยกเลิกแล้ว · Actual รายงวด / Actual ที่ไม่เท่ายอดรวม · ดีลที่ FC กรอกมือหรือปักหมุด
  */
 import { includedVatOf, QUOTE_VAT_INCLUDED } from '../salesPlanning.js';
 import { quotationWonAmount } from './quotationWonAmount.js';
@@ -34,10 +37,12 @@ function nextFingerprint(doc, patch, fingerprintOf) {
  * @param quotes `[{ id, quoteNumber, origin, vatRate, subtotal, discountAmount, vatAmount, totalAmount, approvalFingerprint, lines, …ช่องของลายนิ้วมือ }]`
  * @param orders `[{ id, orderNumber, origin, quotationId, subtotal, discountAmount, vatAmount, totalAmount, actualAmount, actualMode, approvalFingerprint, lines, … }]`
  * @param deals `[{ id, code, projectValue, forecastSource, forecastQuotationId, forecastPinnedAt }]`
- * @returns `{ quotes, orders, deals, skipped }` — แต่ละแถว `{ row, before, patch }` · skipped `{ kind, number, reason }`
+ * @param historicalOrders ใบสั่งขายย้อนหลัง `[{ id, orderNumber, origin, status, metadata, subtotal, discountAmount, vatAmount, totalAmount,
+ *   actualAmount, actualMode, approvalFingerprint, lines, … }]`
+ * @returns `{ quotes, orders, deals, historicalOrders, skipped }` — แต่ละแถว `{ row, before, patch }` · skipped `{ kind, number, reason }`
  */
-export function planVatIncludedBackfill({ quotes = [], orders = [], deals = [] } = {}) {
-  const out = { quotes: [], orders: [], deals: [], skipped: [] };
+export function planVatIncludedBackfill({ quotes = [], orders = [], deals = [], historicalOrders = [] } = {}) {
+  const out = { quotes: [], orders: [], deals: [], historicalOrders: [], skipped: [] };
   const fixedQuotes = new Map();
 
   for (const quote of quotes) {
@@ -56,36 +61,52 @@ export function planVatIncludedBackfill({ quotes = [], orders = [], deals = [] }
     fixedQuotes.set(String(quote.id), { ...quote, ...patch });
   }
 
-  for (const order of orders) {
-    if (!fixedQuotes.has(String(order.quotationId)) || isHistoricalOrder(order)) continue;
-    if (satang(order.vatAmount) !== 0) continue;
+  /* ใบสั่งขาย (ของใบเสนอราคาที่แก้ · ใบย้อนหลังที่เลือก "รวม VAT แล้ว") — null = ไม่ต้องแก้ · { skip } = รายงาน · { patch } = แก้ */
+  const orderPatch = (order, kind) => {
     const total = satang(order.totalAmount);
-    // ยอดของใบสั่งขายคัดจากใบเสนอราคา: รวม VAT แล้ว = ยอดรวม − ส่วนลด = ยอดทั้งสิ้น (VAT ไม่ได้บวกเพิ่ม)
+    // รวม VAT แล้ว = ยอดรวม − ส่วนลด = ยอดทั้งสิ้น (VAT ไม่ได้บวกเพิ่ม)
     if (total === 0 || Math.abs(satang(order.subtotal) - satang(order.discountAmount) - total) > 1) {
-      out.skipped.push({ kind: 'sales_order', number: order.orderNumber, reason: 'ยอดไม่ใช่รูป "รวม VAT แล้ว" — ไม่แตะ' });
-      continue;
+      return { skip: { kind, number: order.orderNumber, reason: 'ยอดไม่ใช่รูป "รวม VAT แล้ว" — ไม่แตะ' } };
     }
     const vatAmount = includedVatOf(order.totalAmount);
     const patch = { vatAmount };
     const actualMode = order.actualMode || 'order';
     if (order.actualAmount !== null && order.actualAmount !== undefined && satang(order.actualAmount) !== 0) {
       if (actualMode !== 'order' || satang(order.actualAmount) !== total) {
-        out.skipped.push({ kind: 'sales_order', number: order.orderNumber, reason: `Actual (${actualMode}) ไม่เท่ายอดรวมพอดี — ต้องดูเอง` });
-        continue;
+        return { skip: { kind, number: order.orderNumber, reason: `Actual (${actualMode}) ไม่เท่ายอดรวมพอดี — ต้องดูเอง` } };
       }
       patch.actualAmount = baht(total - satang(vatAmount));
     }
     const fingerprint = nextFingerprint(order, patch, salesOrderApprovalFingerprint);
     if (fingerprint === false) {
-      out.skipped.push({ kind: 'sales_order', number: order.orderNumber, reason: 'ลายนิ้วมือการอนุมัติไม่ตรงเนื้อหาเดิมอยู่แล้ว — ไม่แตะ' });
-      continue;
+      return { skip: { kind, number: order.orderNumber, reason: 'ลายนิ้วมือการอนุมัติไม่ตรงเนื้อหาเดิมอยู่แล้ว — ไม่แตะ' } };
     }
     if (fingerprint) patch.approvalFingerprint = fingerprint;
-    out.orders.push({
+    return {
       row: order,
       before: { vatAmount: order.vatAmount, actualAmount: order.actualAmount ?? null, approvalFingerprint: order.approvalFingerprint ?? null },
       patch,
-    });
+    };
+  };
+  const push = (list, kind, order) => {
+    const result = orderPatch(order, kind);
+    if (result.skip) out.skipped.push(result.skip);
+    else list.push(result);
+  };
+
+  for (const order of orders) {
+    if (!fixedQuotes.has(String(order.quotationId)) || isHistoricalOrder(order)) continue;
+    if (satang(order.vatAmount) !== 0) continue;
+    push(out.orders, 'sales_order', order);
+  }
+
+  for (const order of historicalOrders) {
+    if (!isHistoricalOrder(order) || order.status === 'cancelled') continue;
+    const rate = order.metadata?.historicalIntake?.vatRate;
+    if (rate === null || rate === undefined || rate === '' || Number(rate) !== QUOTE_VAT_INCLUDED) continue;
+    if (satang(order.vatAmount) !== 0) continue;                       // ถอดแล้ว (คีย์หลัง 0442) — ไม่แตะ
+    if (satang(order.totalAmount) === 0) continue;                     // ใบ ฿0 — ไม่มีอะไรให้ถอด
+    push(out.historicalOrders, 'historical_sales_order', order);
   }
 
   for (const deal of deals) {

@@ -88,3 +88,38 @@ test('ดีล: FC เดินตามใบ = ยอดก่อน VAT ข�
   assert.deepEqual(plan.deals.map((d) => [d.row.code, d.patch.projectValue]), [['DL-0000-0001', 2336.45]]);
   assert.deepEqual(plan.skipped.map((s) => s.number), ['DL-0000-0003']);
 });
+
+/* ชั้นที่ 4 — ใบสั่งขายย้อนหลัง (มติเจ้าของ 03/12/2026 ข้อ 4 · mig 0442) */
+const historicalOf = (over = {}) => {
+  const order = orderOf({
+    id: 'H1', orderNumber: 'SO-0000-0009', origin: 'historical', quotationId: null, status: 'approved',
+    metadata: { historicalIntake: { vatRate: 0, discountType: null, discountValue: 0 } }, ...over,
+  });
+  if (over.approvalFingerprint === 'match') order.approvalFingerprint = salesOrderApprovalFingerprint(order, order.lines);
+  return order;
+};
+
+test('ใบสั่งขายย้อนหลังที่เลือก "รวม VAT แล้ว": VAT = ปัด2(ยอด × 7 ÷ 107) · Actual = ยอด − VAT · ลายนิ้วมือที่ตรงถูกคิดใหม่', () => {
+  const order = historicalOf({ approvalFingerprint: 'match' });
+  const plan = planVatIncludedBackfill({ historicalOrders: [order] });
+  assert.equal(plan.historicalOrders.length, 1);
+  const { patch } = plan.historicalOrders[0];
+  assert.equal(patch.vatAmount, 163.55);
+  assert.equal(patch.actualAmount, 2336.45);
+  assert.equal(patch.approvalFingerprint, salesOrderApprovalFingerprint({ ...order, ...patch }, order.lines));
+  assert.deepEqual(plan.orders, [], 'ใบย้อนหลังไม่ปนกับใบสั่งขายของใบเสนอราคา');
+});
+
+test('ใบสั่งขายย้อนหลังที่ไม่แตะ: บวก VAT · ไม่มีตัวเลือก · ถอดแล้ว · ยกเลิก · ยอดศูนย์ · ใบ pipeline = เงียบ · Actual ไม่เท่ายอด = รายงาน', () => {
+  const plan = planVatIncludedBackfill({ historicalOrders: [
+    historicalOf({ id: 'A', metadata: { historicalIntake: { vatRate: 7 } }, vatAmount: 175, totalAmount: 2675 }),
+    historicalOf({ id: 'B', metadata: {} }),
+    historicalOf({ id: 'C', vatAmount: 163.55, actualAmount: 2336.45 }),
+    historicalOf({ id: 'D', status: 'cancelled' }),
+    historicalOf({ id: 'E', subtotal: 0, totalAmount: 0, actualAmount: 0 }),
+    historicalOf({ id: 'F', origin: 'pipeline' }),
+    historicalOf({ id: 'G', orderNumber: 'SO-0000-0010', actualAmount: 1000 }),
+  ] });
+  assert.deepEqual(plan.historicalOrders, []);
+  assert.deepEqual(plan.skipped.map((s) => [s.kind, s.number]), [['historical_sales_order', 'SO-0000-0010']]);
+});

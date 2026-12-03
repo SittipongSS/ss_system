@@ -36,7 +36,8 @@ import {
   CONTRACT_DATE_MESSAGES, HISTORICAL_DISCOUNT_MESSAGES as PLAN_DISCOUNT_MESSAGES,
   historicalServiceRpcArgs, historicalZonePoint, planHistoricalServiceOrder,
 } from './historicalOrderPlan.js';
-import { QUOTE_VAT_OPTIONS, quoteLineMoney, quoteLineNet } from '../salesPlanning.js';
+import { QUOTE_VAT_OPTIONS, quoteLineMoney, quoteLineNet, vatTotalsRows } from '../salesPlanning.js';
+import { fmtMoney } from '../format.js';
 import { quoteLineFromProduct } from './quoteLines.js';
 import { LINE_PACK_TEXT } from './linePacks.js';
 import { PACK_COLUMN_LABEL } from './linePackView.js';
@@ -1860,6 +1861,38 @@ test('⭐ historicalTotalsView + ส่วนลดท้ายใบ: แถว
   const { header } = planHistoricalServiceOrder(historicalWizardBody(state, {}), planCtx);
   const review = historicalTotalsView({ ok: true, ...header }, header.vatRate);
   assert.deepEqual(review.values, full.values, 'ขั้นคีย์กับขั้นตรวจพูดเลขและป้ายเดียวกัน');
+});
+
+/* ⭐ มติเจ้าของ 03/12/2026 ข้อ 4 (mig 0442): ใบย้อนหลัง "รวม VAT แล้ว" ถอด VAT แล้ว ⇒ กล่องสรุปของขั้น ② และ ④ พูดแถวชุดเดียวกับใบเสนอราคา
+   (`vatTotalsRows`): ไม่มีแถว VAT ก่อนยอดรวม · "มูลค่าก่อน VAT" + "VAT 7% (รวมในราคาแล้ว)" ใต้ยอดรวมทั้งสิ้น */
+test('⭐ historicalTotalsView "รวม VAT แล้ว" ที่ถอด VAT: แถวใต้ยอดรวมชุดเดียวกับใบเสนอราคา · บวก VAT / VAT 0 / ยังไม่รู้ยอด = ทรงเดิม', () => {
+  const money = { ok: true, subtotal: 42000, discountAmount: 0, vatAmount: 2747.66, totalAmount: 42000 };
+  const split = historicalTotalsView(money, 0);
+  assert.equal(split.vatIncluded, true);
+  assert.deepEqual(split.rows.map((row) => row.id), ['subtotal'], 'ไม่มีแถว VAT ก่อนยอดรวม (VAT ไม่ได้บวกเพิ่ม)');
+  assert.deepEqual(split.breakdownRows, vatTotalsRows({ vatRate: 0, ...money }, fmtMoney).afterTotal);
+  assert.deepEqual(split.breakdownRows.map((row) => [row.label, row.value]),
+    [['มูลค่าก่อน VAT', '฿39,252.34'], ['VAT 7% (รวมในราคาแล้ว)', '฿2,747.66']]);
+  assert.equal(split.values.vat, null, 'ช่อง VAT ของกล่องแก้ได้ = ขีด เหมือนฟอร์มใบเสนอราคา');
+  assert.match(split.grandTotal, /42,000\.00/);
+  for (const [other, rate] of [
+    [{ ok: true, subtotal: 42000, vatAmount: 2940, totalAmount: 44940 }, 7],
+    [{ ok: true, subtotal: 42000, vatAmount: 0, totalAmount: 42000 }, 0],
+    [{ ok: false, subtotal: 42000, discountAmount: 0 }, 0],
+    [{ ok: false, subtotal: 42000, discountAmount: 0 }, null],
+  ]) {
+    const view = historicalTotalsView(other, rate);
+    assert.equal(view.vatIncluded, false, JSON.stringify([other, rate]));
+    assert.deepEqual(view.breakdownRows, []);
+    assert.ok(view.rows.some((row) => row.id === 'vat'), 'ทรงเดิมยังมีแถว VAT');
+  }
+  /* ขั้น ④ จากแผนตัวจริง: ยอดก่อน VAT + VAT = ยอดรวมทั้งสิ้นทุกสตางค์ */
+  const { header } = planHistoricalServiceOrder(historicalWizardBody(filledState({ vatRate: 0 }), {}), planCtx);
+  const review = historicalTotalsView({ ok: true, ...header }, header.vatRate);
+  assert.equal(review.vatIncluded, true);
+  assert.ok(header.vatAmount > 0);
+  assert.equal(Math.round(header.actualAmount * 100) + Math.round(header.vatAmount * 100), Math.round(header.totalAmount * 100));
+  assert.deepEqual(review.breakdownRows.map((row) => row.value), [fmtMoney(header.actualAmount), fmtMoney(header.vatAmount)]);
 });
 
 test('⭐ แถบสรุป: แถว "ส่วนลดท้ายใบ" ขึ้นเฉพาะใบที่มีส่วนลดจริง · อยู่ระหว่างยอดรวมกับ VAT', () => {

@@ -9,6 +9,7 @@
 //   ฝั่งจอ import ได้: import เฉพาะ format · ป้ายของสัญญา · historicalOrders · paymentCoverage · paymentNotRequired
 //   · linePackView (งวด PR-5 — คำและตัวอ่านของเลขแพ็คของบรรทัด: ไฟล์ล้วน ใช้ร่วมกับตัวอ่านของใบเสนอราคาทุกจอ)
 import { NA, fmtDate, fmtMoney, fmtNumber } from '@/lib/format';
+import { INCLUDED_VAT_LABEL, PRE_VAT_LABEL, vatIncludedOf } from '@/lib/salesPlanning';
 import { externalDocKindLabel } from '@/lib/sales/contracts';
 import {
   HISTORICAL_APPROVER_LABEL, HISTORICAL_APPROVER_ROLES_TEXT, HISTORICAL_CANCEL_NOTE_MIN, HISTORICAL_CORRECTION_PATH, HISTORICAL_STATUS_NOTE, OPENING_INSTALLMENT_LABEL,
@@ -657,11 +658,21 @@ export function historicalApprovalFacts(order, {
   /* ⭐ ส่วนลดท้ายใบ (มติ 25/09) — ของที่ AE Sup อนุมัติต้องบวกลบกันลงตัวบนจอ: ยอดรวมสินค้า/บริการ − ส่วนลด + VAT = ยอดรวมทั้งสิ้น
      🐞 รีวิว 25/09: บรรทัดนี้เคยข้ามส่วนลด (ใบย้อนหลังไม่เคยมีมาก่อน) ⇒ 42,000 + 2,800 ≠ 42,800 และส่วนลดที่อนุมัติไม่ขึ้นเลย */
   const discount = Number(order?.discountAmount) || 0;
+  /* ⭐ "รวม VAT แล้ว" ที่ถอด VAT แล้ว (มติเจ้าของ 03/12/2026 · mig 0442): VAT อยู่ในยอดรวมทั้งสิ้น ไม่ได้บวกเพิ่ม ⇒ บอกยอดก่อน VAT
+     กับ VAT ที่รวมอยู่ (ป้ายเดียวกับใต้ยอดรวมของใบเสนอราคา) · ห้ามพูด "ภาษีมูลค่าเพิ่ม x" ซึ่งอ่านเป็นยอดที่บวกเพิ่ม
+     · ใบ VAT 0 (ก่อน 0442) = "รวม VAT แล้ว" คำเดิม */
+  const vatIncluded = vatIncludedOf({
+    subtotal: order?.subtotal, discountAmount: discount, vatAmount: vat, totalAmount: order?.totalAmount,
+  });
+  const vatText = (() => {
+    if (vatIncluded) return `${PRE_VAT_LABEL} ${fmtMoney((Math.round((Number(order?.totalAmount) || 0) * 100) - Math.round(vat * 100)) / 100)} · ${INCLUDED_VAT_LABEL} ${fmtMoney(vat)}`;
+    return vat > 0 ? `ภาษีมูลค่าเพิ่ม ${fmtMoney(vat)}` : 'รวม VAT แล้ว';
+  })();
   checklist.push(zeroValue
     ? `ยอดรวมทั้งสิ้น: ${fmtMoney(0)} — ไม่มีงวดให้เก็บ${text(order?.notes) ? ` · หมายเหตุ: ${text(order.notes)}` : ''}`
     : `ยอดรวมทั้งสิ้น: ${fmtMoney(order?.totalAmount)} — ยอดรวมสินค้า/บริการ ${fmtMoney(order?.subtotal)}`
       + `${discount > 0 ? ` · หัก ส่วนลด ${fmtMoney(discount)}` : ''}`
-      + ` · ${vat > 0 ? `ภาษีมูลค่าเพิ่ม ${fmtMoney(vat)}` : 'รวม VAT แล้ว'}`);
+      + ` · ${vatText}`);
   if (!zeroValue) {
     if (opening) {
       checklist.push(`${OPENING_INSTALLMENT_LABEL}: ${historicalOpeningFactText(opening, list(opening.evidence).length)}`);

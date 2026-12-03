@@ -412,12 +412,11 @@ test('⭐ หัวตารางของขั้น ② = หัวตาร
   const propsOf = (src) => [...slice(src, '<QuoteLineMoneyCells', '/>').matchAll(/\n\s*([A-Za-z]+)(?==|\n)/g)].map((m) => m[1]);
   const quoteProps = propsOf(quoteSrc);
   const zoneProps = propsOf(zonesSrc);
-  /* ย้ายความคาดหวังโดยเจตนา (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md): ใบเสนอราคาส่ง `vatIncluded` ("ก่อน VAT x" ใต้ราคา/หน่วย)
-     — ขั้น ② ของใบย้อนหลัง **ไม่ส่ง** โดยตั้งใจ: ใบย้อนหลังยังไม่ถอด VAT (RPC 0374 ตรวจยอดแบบเดิม · งานถัดไปตามมติเดียวกัน)
-     ⇒ เป็น prop ตัวเดียวที่ใบเสนอราคามีแต่ขั้น ② ไม่มี */
+  /* ย้ายความคาดหวังโดยเจตนา (มติเจ้าของ 03/12/2026 · docs/vat-included-split.md): สองฟอร์มส่ง `vatIncluded` ("ก่อน VAT x" ใต้ราคา/หน่วย)
+     — ขั้น ② ของใบย้อนหลังส่งด้วยตั้งแต่ mig 0442 (ใบย้อนหลังถอด VAT ของ "รวม VAT แล้ว" เหมือนใบเสนอราคา) */
   assert.deepEqual(quoteProps, ['line', 'product', 'editable', 'onPatch', 'name', 'vatIncluded', 'showPacks', 'packEdit']);
-  assert.deepEqual(zoneProps, ['line', 'product', 'editable', 'onPatch', 'name', 'driftNote', 'amountPending', 'registryPriceOnly', 'qtyNote', 'showPacks', 'packEdit']);
-  for (const prop of quoteProps.filter((name) => name !== 'vatIncluded')) assert.ok(zoneProps.includes(prop), `ขั้น ② ต้องส่ง ${prop} เหมือนใบเสนอราคา`);
+  assert.deepEqual(zoneProps, ['line', 'product', 'editable', 'onPatch', 'name', 'driftNote', 'amountPending', 'registryPriceOnly', 'qtyNote', 'vatIncluded', 'showPacks', 'packEdit']);
+  for (const prop of quoteProps) assert.ok(zoneProps.includes(prop), `ขั้น ② ต้องส่ง ${prop} เหมือนใบเสนอราคา`);
   assert.deepEqual(zoneProps.filter((prop) => !quoteProps.includes(prop)), ['driftNote', 'amountPending', 'registryPriceOnly', 'qtyNote']);
   const PACK_PAIR = /\n\s*showPacks=\{showPacks\}\n\s*packEdit=\{packView\?\.rows\[index\]\}\n\s*$/;
   for (const [file, src] of [[LINE_ITEMS, quoteSrc], [ZONES, zonesSrc]]) {

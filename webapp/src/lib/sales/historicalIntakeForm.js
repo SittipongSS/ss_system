@@ -29,7 +29,7 @@
 //      · ทีมของดีล — `TeamPickerField` คืน `null` เมื่อเหลือตัวเลือก < 2
 //    ⇒ ฝั่งคำถามกับฝั่งช่องต้องอ่าน **ธง/ชุดตัวเลือกตัวเดียวกัน** เสมอ
 import { NA, fmtDate, fmtMoney, fmtNumber, naText } from '@/lib/format';
-import { QUOTE_DISCOUNT_TYPES, QUOTE_VAT_OPTIONS, quoteLineMoney } from '@/lib/salesPlanning';
+import { QUOTE_DISCOUNT_TYPES, QUOTE_VAT_OPTIONS, quoteLineMoney, vatIncludedOf, vatTotalsRows } from '@/lib/salesPlanning';
 import { LINE_PACK_TEXT, PACK_QTY_INVALID, packLineUnit, packQtyValue } from '@/lib/sales/linePacks';
 import { PACK_COLUMN_LABEL } from '@/lib/sales/linePackView';
 import { quoteLinesPackView } from '@/lib/sales/linePackEdit';
@@ -890,7 +890,10 @@ export function historicalMoneyView(state = {}, plan = null, serverMoney = null)
  * @param money   `{ ok, subtotal, discountAmount, vatAmount, totalAmount }` (ขั้น ②: historicalMoneyView · ขั้น ④: header ของแผน + ok)
  *   ⚠️ `ok` เท็จแต่มี `subtotal` = ยังไม่เลือก VAT (ยอดรวมสินค้า/ส่วนลดรู้แล้ว) ⇒ พูดสองแถวนั้น ที่เหลือเป็นขีด
  * @param vatRate ตัวเลือก VAT ของใบ (0 = รวม VAT แล้ว ⇒ แถว VAT เป็นขีด เหมือนท้ายตารางใบเสนอราคา)
- * @returns `{ rows: [{ id, label, value }], grandTotal, values }` — ยังไม่รู้ยอด = ขีด/null (ห้ามเป็น 0.00)
+ * ⭐ "รวม VAT แล้ว" ที่ถอด VAT แล้ว (มติเจ้าของ 03/12/2026 · mig 0442) — แถวชุดเดียวกับใบเสนอราคา (`vatTotalsRows`):
+ *   ไม่มีแถว VAT ก่อนยอดรวม · "มูลค่าก่อน VAT" + "VAT 7% (รวมในราคาแล้ว)" อยู่ **ใต้** ยอดรวมทั้งสิ้น (`breakdownRows`)
+ *   · `vatIncluded` = ผู้เรียกโชว์ "ก่อน VAT x" ใต้ราคา/หน่วย · VAT 0 (ยอดศูนย์ · ใบก่อน 0442) = ทรงเดิม
+ * @returns `{ rows: [{ id, label, value }], grandTotal, values, vatIncluded, breakdownRows }` — ยังไม่รู้ยอด = ขีด/null (ห้ามเป็น 0.00)
  *   - values: `{ subtotal, discount, afterDiscount, vat, total }` เป็นข้อความพร้อมวาง (null = ขีด) ของกล่องแบบแก้ได้
  */
 export function historicalTotalsView(money = {}, vatRate = null) {
@@ -900,6 +903,7 @@ export function historicalTotalsView(money = {}, vatRate = null) {
   const subtotalKnown = known(money?.subtotal);
   const discountAmount = known(money?.discountAmount) ? Number(money.discountAmount) : 0;
   const hasDiscount = subtotalKnown && discountAmount > 0;
+  const vatIncluded = ok && vatRate !== null && vatRate !== undefined && vatIncludedOf({ vatRate, ...money });
   const values = {
     subtotal: subtotalKnown ? fmtMoney(money.subtotal) : null,
     discount: hasDiscount ? `-${fmtMoney(discountAmount)}` : null,
@@ -914,14 +918,16 @@ export function historicalTotalsView(money = {}, vatRate = null) {
         { id: 'discount', label: 'หัก ส่วนลด', value: values.discount },
         { id: 'afterDiscount', label: 'ยอดหลังหักส่วนลด', value: values.afterDiscount },
       ] : []),
-      {
+      ...(vatIncluded ? [] : [{
         id: 'vat',
         label: vatLabel ? `ภาษีมูลค่าเพิ่ม (${vatLabel})` : 'ภาษีมูลค่าเพิ่ม',
         value: values.vat,
-      },
+      }]),
     ],
     grandTotal: values.total || NA,
     values,
+    vatIncluded,
+    breakdownRows: vatIncluded ? vatTotalsRows({ vatRate, ...money }, fmtMoney).afterTotal : [],
   };
 }
 
