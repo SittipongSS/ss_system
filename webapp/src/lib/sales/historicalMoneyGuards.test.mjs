@@ -95,6 +95,7 @@ const MUST_FILTER = new Map([
   /* API อ่าน SO ให้ระบบอื่น (docs/so-external-api-plan.md · มติ 6): ส่งเฉพาะใบที่ไปผลิต — ใบย้อนหลัง/ค่าสรรพสามิตไม่ส่ง */
   /* ป้าย "ไม่นับ Actual" ของจอระดับดีล (mig 0439 · ตรวจ 23/11) — ใบไม่นับเป็นใบ pipeline เท่านั้น (CHECK ของ 0439) */
   ['lib/sales/dealActualNone.js', { count: 1, reason: 'ใบอนุมัติแบบไม่นับ Actual ของดีล Won ที่รายการดีล/ลิ้นชัก/หน้าลีดเห็น — pipeline เท่านั้น · ไม่รวมยอด (ป้ายอย่างเดียว)' }],
+  ['lib/sales/leadReportData.js', { count: 1, reason: 'SO ของดีลที่มาจากลีด ในรายงาน Excel หน้าลีด — รวมยอดใบอนุมัติ' }],
   ['lib/extApi/salesOrderFeed.js', { count: 1, reason: 'รายการใบที่เปลี่ยนตาม changeSeq ของ /api/ext/v1 — pipeline เท่านั้น' }],
   ['lib/service/installQueueRepo.js', { count: 2, reason: 'คิวรอติดตั้งของ TS (ขั้นเข้าติดตั้ง · mig 0425): ใบของคำขอ + ใบที่เพิ่งเปิดรอบขาย — ใบย้อนหลังไม่มีขั้นติดตั้ง' }],
   /* ม-164 · PR-2 — ตัวเลือก "แนบใบสั่งขายที่ซื้อเพิ่ม" ของคำร้องพัฒนากลิ่น: ใบย้อนหลังคืองานที่จบแล้ว (ทางของมันคือปัดออกจากคิว) */
@@ -294,6 +295,7 @@ const DEAL_KPI_ALLOWLIST = new Map([
   ['lib/sales/wonAwaitingSoRollup.js', 'ตัวรวมล้วน — isWonAwaitingSo ตัดดีลภาชนะเองอีกชั้น'],
   ['lib/sales/reportPendingApproval.js', 'ดีลมาจากใบรออนุมัติที่รายงานกรอง pipeline แล้ว — ใบย้อนหลังไม่มีสถานะรออนุมัติ'],
   /* (`lib/pm/projectPendingApproval.js` ถอดในงวด P3b-1 · `lib/sales/projectRollup.js` ถอดในงวด P3b-2 ยุบโครงการ) */
+  ['lib/sales/leadFunnel.js', 'ดีลที่ผูกลีด (รายงาน Excel หน้าลีด) — ดีลภาชนะไม่มีลีด (CHECK "leadId" IS NULL)'],
   ['app/sales-planning/leads/[id]/page.js', 'ดีลของลีดใบเดียว — ดีลภาชนะไม่มีลีด (CHECK "leadId" IS NULL)'],
   ['app/sales-planning/deals/[id]/page.js', 'หน้าดีลใบเดียว — ยอดผ่าน splitSalesOrderAmounts (ใบย้อนหลัง excluded) · คำใต้การ์ดจาก wonDealForecastHint (kind historical)'],
 ]);

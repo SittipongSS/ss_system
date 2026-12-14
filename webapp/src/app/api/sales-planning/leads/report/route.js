@@ -3,6 +3,7 @@ import { loadTeamNames } from '@/lib/master/teamsRepo';
 import { fetchAllResult } from '@/lib/supabaseFetchAll';
 import { applyLeadScope } from '@/lib/sales/leads';
 import { canExportLeadReport, leadReportFilename } from '@/lib/sales/leadReport';
+import { loadLeadReportRelated } from '@/lib/sales/leadReportData';
 import { buildLeadReportBuffer } from '@/lib/sales/leadReportWorkbook';
 import { businessDayKey, businessTimeKey, dateRangeOfBusinessDays } from '@/lib/datePeriods';
 import { parseReportPeriodParams, reportPeriodLabel } from '@/lib/sales/reportPeriod';
@@ -11,7 +12,10 @@ import { businessDate } from '@/lib/businessDate';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** ดาวน์โหลดรายงานลีดตามช่วงวัน (.xlsx)
+/** ดาวน์โหลดรายงานลีดตามช่วงวัน (.xlsx) — ไล่ขั้น ลีด → มอบหมาย → นัด → ดีล → SO / Lost (มติเจ้าของ 2026-12-14)
+ *
+ *  ⚠️ คอลัมน์ดีล/FC/Won ไม่ได้เปิดกว้างกว่าจอ — Marketing เห็นค่าพวกนี้บนการ์ด "ดีลจากลีดนี้" ของหน้าลีดอยู่แล้ว
+ *  ส่วนที่เพิ่มจากจอคือเลขที่ SO กับยอดรวม VAT ของใบที่อนุมัติแล้ว
  *
  *  ⚠️ ด่านคือ `canExportLeadReport` **ไม่ใช่ `canSeeLeadKpi`** — แท็บ KPI เปิดให้
  *  ผู้สังเกตการณ์/ผู้บริหารดูตัวเลขรวม แต่ไฟล์นี้มีชื่อ/เบอร์/อีเมลลูกค้าเป็นแถว ๆ
@@ -57,6 +61,13 @@ export const GET = withUser(async ({ user, supabase, req }) => {
   }
 
   const leads = data || [];
+  let related;
+  try {
+    related = await loadLeadReportRelated(supabase, leads);
+  } catch (err) {
+    console.error('[lead-report] อ่านประวัติ/ดีล/SO ของลีดไม่สำเร็จ:', err?.message);
+    return Response.json({ error: 'ดาวน์โหลดรายงานลีดไม่สำเร็จ' }, { status: 500 });
+  }
   /* ป้ายทีมในไฟล์ Excel — โหลดครั้งเดียวต่อคำขอ · อ่านไม่ได้ = รหัสดิบ แต่ต้องส่งเสียง */
   const teamNames = await loadTeamNames(supabase).catch((err) => {
     console.warn('[lead-report] อ่านชื่อทีมไม่สำเร็จ — คอลัมน์ทีมจะขึ้นเป็นรหัส', err?.message);
@@ -68,8 +79,10 @@ export const GET = withUser(async ({ user, supabase, req }) => {
     to,
     label: period ? reportPeriodLabel(period) : null,
     generatedAt: `${businessDate(now)} ${businessTimeKey(now)}`,
+    now,
     by: user.name || null,
     teamNames,
+    related,
   });
 
   return new Response(buffer, {
