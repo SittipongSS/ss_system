@@ -26,15 +26,15 @@ test('ดาวน์โหลดได้เฉพาะ marketing กับ ad
 
 /* วันในไฟล์ต้องเป็น **วันไทย** — timestamptz เก็บเป็น UTC ⇒ ลีดที่เข้ามาตอนดึก
    จะตกไปวันก่อนหน้าถ้าตัดสตริงตรง ๆ (โรคเดียวกับที่กวาดทั้งระบบไปแล้ว) */
-test('วันที่ทุกช่องเป็นวันไทย', () => {
+test('วันเวลาทุกช่องเป็นเวลาไทย', () => {
   const row = leadReportRow({
     status: 'contacted',                      // วันติดตามมีผลเฉพาะใบที่ยังเดิน (ดูเทสต์ใบปิดด้านล่าง)
     createdAt: '2026-07-31T17:30:00.000Z',   // 1 ส.ค. 00:30 เวลาไทย
     screenedAt: '2026-07-31T16:30:00.000Z',  // 31 ก.ค. 23:30 เวลาไทย
     followUpAt: '2026-09-02',                 // วันล้วน ต้องไม่ขยับ
   });
-  assert.equal(row.createdAt, '2026-08-01');
-  assert.equal(row.screenedAt, '2026-07-31');
+  assert.equal(row.createdAt, '2026-08-01 00:30');
+  assert.equal(row.screenedAt, '2026-07-31 23:30');
   assert.equal(row.followUpAt, '2026-09-02');
 });
 
@@ -83,6 +83,10 @@ test('เหตุผลไม่ไปต่อขึ้นเฉพาะใ�
   assert.ok(closed.lostReason, 'ใบที่ปิดต้องมีเหตุผล');
   assert.equal(leadReportRow({ status: 'contacted', disqualifiedCode: 'budget' }).lostReason, '',
     'ใบที่ยังไม่ปิดต้องไม่โชว์เหตุผลค้าง');
+  // รหัสกับข้อความอยู่คนละช่อง · ใบเก่าที่มีแต่ข้อความยังอ่านออก
+  const old = leadReportRow({ status: 'disqualified', disqualifiedReason: ' ราคาสูงไป ' });
+  assert.equal(old.lostReason, '');
+  assert.equal(old.lostDetail, 'ราคาสูงไป');
 });
 
 /* ── วันติดตามต่อในไฟล์ = วันที่ตารางโชว์ (มติเจ้าของ 19/10) ─────────────────
@@ -179,4 +183,6 @@ test('route อ่านครบทุกแถว และยังผ่า�
   assert.match(src, /canExportLeadReport\(user\.role\)/);
   // ช่วงวันต้องใช้ตัวเดียวกับแท็บ KPI ไม่ใช่เทียบสตริงวันดิบ
   assert.match(src, /dateRangeOfBusinessDays/);
+  // ประวัติ/ดีล/SO อ่านไม่ครบต้องตอบ error — ไฟล์ที่นัดหายไปเงียบ ๆ อ่านเหมือนลีดไม่ได้ไปต่อ
+  assert.match(src, /loadLeadReportRelated\(supabase, leads\)/);
 });

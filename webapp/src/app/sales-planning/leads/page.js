@@ -553,7 +553,8 @@ export default function LeadsPage() {
             markedLabel="มีลีดเข้า"
             onRangeError={setRangeError}
           />
-          {/* ⭐ ดาวน์โหลดรายงาน (มติผู้ใช้ 2026-08-27) — ไฟล์เป็น **แถวลีดดิบ** ของงวดที่เลือก · เฉพาะ Marketing/Admin
+          {/* ⭐ ดาวน์โหลดรายงาน (มติผู้ใช้ 2026-08-27) — ไฟล์เป็นลีดของงวดที่เลือก ไล่ขั้นถึง SO/Lost
+              (มติเจ้าของ 2026-12-14) · เฉพาะ Marketing/Admin/CD/CM
               ⭐ ตามงวดบนปุ่มทุกโหมด (มติผู้ใช้ 2026-09-22 · ไม่ขึ้นกับตัวกรอง/ค้นหาของตาราง)
                  🐞 เดิมโหมดรายเดือนได้ลีด **ทั้งหมดตั้งแต่เปิดระบบ** — ปลายทางรับแค่ช่วงวัน
               ปุ่มกลางตัวเดียวกับรายงานยอดขาย/FC (โหลดผ่าน apiFetch · พลาดแล้วบอกเป็นภาษาไทย) */}
@@ -561,7 +562,7 @@ export default function LeadsPage() {
             <ExcelDownloadButton
               href={`/api/sales-planning/leads/report?${periodQuery}`}
               fallbackName="leads.xlsx"
-              title={`ดาวน์โหลดลีดที่รับเข้าใน${periodState.label.startsWith("ทั้งปี") ? "" : "งวด "}${periodState.label} — ไม่ขึ้นกับตัวกรองของตาราง`}
+              title={`ดาวน์โหลดลีดที่รับเข้าใน${periodState.label.startsWith("ทั้งปี") ? "" : "งวด "}${periodState.label} ไล่ขั้นถึงดีลและ SO — ไม่ขึ้นกับตัวกรองของตาราง`}
               onError={setDownloadError}
             />
           )}
