@@ -256,9 +256,21 @@ export async function PATCH(request, { params }) {
         { status: 400 },
       );
     }
+    // รหัสรูปแบบระบบใหม่ที่พิมพ์เอง (มติเจ้าของ 17/12/2026) ต้องมีท่อน AAAA ตรงกับเจ้าของ —
+    // เจ้าของคือคนที่ PATCH นี้จะชี้ไป (ย้ายเจ้าของพร้อมกันได้) · รหัสรูปแบบเดิมไม่ต้องโหลด
+    let ownerArCode;
+    if (isAutoFgCode(body.fgCode)) {
+      const ownerId = body.customerId !== undefined ? body.customerId : product.customerId;
+      const { data: owner, error: ownerError } = ownerId
+        ? await supabase.from('customers').select('arCode').eq('id', ownerId).maybeSingle()
+        : { data: null, error: null };
+      if (ownerError) return Response.json({ error: ownerError.message }, { status: 500 });
+      ownerArCode = owner?.arCode ?? null;
+    }
     const codeError = fgCodeError(body.fgCode, {
       mode: CODE_MODE_MANUAL,
       categoryCode: body.categoryCode ?? null,
+      arCode: ownerArCode,
     });
     if (codeError) return Response.json({ error: codeError }, { status: 400 });
     const { data: dup, error: dupError } = await supabase

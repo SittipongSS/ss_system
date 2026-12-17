@@ -274,7 +274,9 @@ export default function ProductRegistry() {
         return;
       }
     } else {
-      const codeError = fgCodeError(formData.fgCode, { mode: codeMode, categoryCode: formData.categoryCode });
+      // arCode ของลูกค้าที่เลือก — รหัสรูปแบบระบบใหม่ที่พิมพ์เองต้องมีท่อน AAAA ตรงกัน (มติ 17/12/2026)
+      const owner = customers.find((c) => c.id === formData.customerId);
+      const codeError = fgCodeError(formData.fgCode, { mode: codeMode, categoryCode: formData.categoryCode, arCode: owner?.arCode ?? null });
       if (codeError) { notifyToast.error(codeError); return; }
     }
     // ชุดของขวัญ (01-037 · mig 0403): ทุกแถวต้องมีหมวด (สูตรไม่บังคับ · R2) — ตัวตรวจเดียวกับ API

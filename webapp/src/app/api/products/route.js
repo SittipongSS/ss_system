@@ -278,7 +278,9 @@ export async function POST(request) {
       }
     }
   } else {
-    const codeError = fgCodeError(fgCode, { mode: codeMode, categoryCode });
+    // ส่ง arCode ของลูกค้าที่ server โหลดเอง — รหัสรูปแบบระบบใหม่ที่พิมพ์เอง (มติ 17/12/2026)
+    // ต้องมีท่อน AAAA ตรงกับเจ้าของ เหตุผลเดียวกับโหมด auto ที่ประกอบจาก customer.arCode
+    const codeError = fgCodeError(fgCode, { mode: codeMode, categoryCode, arCode: customer.arCode ?? null });
     if (codeError) return Response.json({ error: codeError }, { status: 400 });
 
     // Duplicate FG Code check — เฉพาะรหัสที่กรอกเอง (เลขจากเคาน์เตอร์ยังไม่ได้จอง

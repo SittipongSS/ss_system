@@ -26,7 +26,7 @@ import {
 } from "@/lib/master/categoryOf";
 import { categoryNameBoth } from "@/lib/master/productCategoryOptions";
 import {
-  CODE_MODE_AUTO, CODE_MODE_MANUAL, FG_MANUAL_HINT, codeModeOf, customerCodeSegment,
+  CODE_MODE_AUTO, CODE_MODE_MANUAL, FG_TYPED_HINT, codeModeOf, customerCodeSegment,
   fgCodeForCustomer, fgCodeHasRunNo, fgCodeParts,
 } from "@/lib/master/masterCodes";
 import {
@@ -325,7 +325,7 @@ export default function ProductForm({
                 }}
                 required
                 readOnly={fgLocked}
-                placeholder={FG_MANUAL_HINT}
+                placeholder="เช่น FG-109-01-002-0001 หรือ FG-1050-01-002-10400"
                 className="premium-input w-full font-mono text-base"
                 style={fgLocked ? { color: "var(--text-3)", background: "var(--panel-2)", cursor: "not-allowed" } : undefined}
               />
@@ -335,7 +335,8 @@ export default function ProductForm({
                 </span>
               ) : (
                 <span className="text-xs text-[var(--text-3)] mt-1">
-                  กรอกเอง {FG_MANUAL_HINT} — ระบบอ่านหมวด BB-CCC จากรหัสให้เอง
+                  {/* กรอกเองรับทั้งสองรูปแบบ (มติเจ้าของ 17/12/2026) — ใช้พิมพ์รหัสที่ ERP ออกให้ */}
+                  กรอกเอง {FG_TYPED_HINT} — ระบบอ่านหมวด BB-CCC จากรหัสให้เอง · รูปแบบระบบใหม่ท่อน AAAA ต้องตรงกับลูกค้าที่เลือก และบันทึกแล้วแก้รหัสไม่ได้
                 </span>
               )}
               <CategoryBox fgCode={form.fgCode} productTypes={productTypes} />
