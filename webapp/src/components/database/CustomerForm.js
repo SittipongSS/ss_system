@@ -34,7 +34,7 @@ import {
 import { normalizeBrands } from "@/lib/master/brands";
 import { CUSTOMER_NAME_LABEL } from "@/lib/uiLabels";
 import {
-  AR_AUTO_HINT, AR_FIRST_NUMBER, AR_MANUAL_HINT, CODE_MODE_AUTO, CODE_MODE_MANUAL,
+  AR_AUTO_HINT, AR_FIRST_NUMBER, AR_MANUAL_HINT, AR_TYPED_HINT, CODE_MODE_AUTO, CODE_MODE_MANUAL,
   arCodeParts, codeModeOf, formatArCode,
 } from "@/lib/master/masterCodes";
 /* ⚠️ ป้ายทีมอ่านจากทะเบียนจริง — ทีมที่สร้างใหม่ต้องขึ้นชื่อ ไม่ใช่รหัสดิบ */
@@ -103,8 +103,9 @@ export default function CustomerForm({
   onCodeMode = null,
   nextArNumber = null,    // เลขถัดไปสำหรับแถบรหัส (พรีวิว ไม่ใช่เลขที่จองแล้ว)
   arLocked = false,       // รหัสที่ระบบออกให้ = ล็อกตอนแก้ (API บังคับซ้ำอยู่แล้ว)
-  /* แอดมินแก้เลข AR ได้ทุกใบ (มติ 2026-08-24) — พิมพ์ได้ทั้งรูปแบบเดิมและรูปแบบที่ระบบ
-     ออกให้ · เป็น "คำอธิบายใต้ช่อง" ล้วน ๆ ด่านจริงอยู่ที่ PATCH (`allowIssued`)
+  /* แอดมินแก้เลข AR ได้ทุกใบ (มติ 2026-08-24) รวมใบที่รหัสเป็นรูปแบบระบบใหม่อยู่แล้ว ·
+     เป็น "คำอธิบายใต้ช่อง" ล้วน ๆ (ผลที่ตามมาของการแก้) ด่านจริงอยู่ที่ PATCH
+     (รูปแบบ: กรอกเองทุกคนพิมพ์ได้ทั้งสองแบบแล้ว — มติ 17/12/2026)
      ⚠️ คนละตัวกับ `arLocked`: ล็อก = ห้ามแก้ · ตัวนี้ = แก้ได้ถึงขั้นเปลี่ยนรูปแบบรหัส */
   arAllowIssued = false,
   selfId = null,          // โหมดแก้: id ของใบนี้เอง — กันรายงานว่า "ซ้ำกับตัวเอง"
@@ -214,7 +215,7 @@ export default function CustomerForm({
                 onChange={set("arCode")}
                 required
                 readOnly={arLocked}
-                placeholder={arAllowIssued ? "เช่น AR-109 หรือ AR-1009" : "เช่น AR-109"}
+                placeholder="เช่น AR-109 หรือ AR-1050"
                 className="premium-input w-full font-mono"
                 style={arLocked ? { color: "var(--text-3)", background: "var(--panel-2)", cursor: "not-allowed" } : undefined}
               />
@@ -227,7 +228,9 @@ export default function CustomerForm({
                     /* เงื่อนไขที่ด่านรู้แต่ฟอร์มไม่บอก ห้ามมี (กฎในเอกสารวิธีคิดออกแบบฟอร์ม)
                        ⇒ ต้องเขียนด้วยว่าเลข 4 หลักเริ่มที่ 1001 · รหัสเก่าพิมพ์ 3 หลักตามทะเบียน */
                     ? `แอดมินแก้ได้ทั้ง ${AR_MANUAL_HINT} และ ${AR_AUTO_HINT} เริ่มที่ ${formatArCode(AR_FIRST_NUMBER)} — ห้ามซ้ำกับรหัสที่มีอยู่ · เลขเดิมไม่ถูกนำกลับมาใช้ · รหัสสินค้าที่ยังไม่ขึ้นเอกสารเปลี่ยนตาม ส่วนที่ขึ้นเอกสารแล้วยังอ้างเลขเดิม`
-                    : `กรอกเอง ${AR_MANUAL_HINT} — ห้ามซ้ำกับรหัสที่มีอยู่`}
+                    /* กรอกเองรับทั้งสองรูปแบบ (มติเจ้าของ 17/12/2026) — ใช้พิมพ์รหัสที่ ERP ออกให้
+                       ต้องบอกว่ารหัสรูปแบบใหม่ล็อกหลังบันทึก ไม่งั้นคนพิมพ์ผิดจะไปรู้ตอนแก้ไม่ได้ */
+                    : `กรอกเอง ${AR_TYPED_HINT} — ห้ามซ้ำกับรหัสที่มีอยู่ · รหัส 4 หลักบันทึกแล้วแก้ได้เฉพาะแอดมิน`}
               </span>
             </>
           )}

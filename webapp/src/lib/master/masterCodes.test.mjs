@@ -117,62 +117,84 @@ test('ด่านตรวจรหัสลูกค้าแยกตาม�
   assert.match(arCodeError('', { mode: CODE_MODE_MANUAL }), /กรุณากรอก/);
 });
 
-// เลขรูปแบบใหม่เป็นของเคาน์เตอร์กลาง — พิมพ์เองไปจับจองล่วงหน้าไม่ได้ ไม่งั้นคนที่
-// เปิดสวิตช์จะโดน unique ตีกลับตอนเคาน์เตอร์รันมาถึงเลขนั้น (มติผู้ใช้ 2026-08-12)
-test('โหมดกรอกเอง: ห้ามพิมพ์รหัสรูปแบบที่ระบบออกให้ ทั้งลูกค้าและสินค้า', () => {
-  assert.match(arCodeError('AR-1001', { mode: CODE_MODE_MANUAL }), /เปิดสวิตช์ระบบใหม่/);
-  assert.match(arCodeError('AR-9999', { mode: CODE_MODE_MANUAL }), /เปิดสวิตช์ระบบใหม่/);
-  assert.match(
-    fgCodeError('FG-0109-01-002-10001', { mode: CODE_MODE_MANUAL }),
-    /เปิดสวิตช์ระบบใหม่/,
-  );
-  // จำนวนหลักที่ไม่ใช่ทั้งสองแบบ = ผิดรูปแบบตามเดิม
-  assert.match(arCodeError('AR-10', { mode: CODE_MODE_MANUAL }), /รูปแบบ/);
+// ⭐ มติเจ้าของ 17/12/2026 — กรอกเองรับทั้งรูปแบบเดิมและรูปแบบระบบใหม่ (พิมพ์รหัสที่ ERP
+// ออกให้ลงสุข) · เดิม (2026-08-12) ห้ามเพราะไปจับจองเลขที่เคาน์เตอร์ยังรันไม่ถึง ซึ่งปิดที่
+// ฐานแล้ว: เคาน์เตอร์ AR ข้ามเลขที่มีคนถือ (mig 0287) · เคาน์เตอร์ FG ข้ามเลขรันที่มีคนถือ (mig 0443)
+test('โหมดกรอกเอง: พิมพ์ได้ทั้งรูปแบบเดิมและรูปแบบระบบใหม่ ทั้งลูกค้าและสินค้า', () => {
+  assert.equal(arCodeError('AR-109', { mode: CODE_MODE_MANUAL }), null);
+  assert.equal(arCodeError('AR-1001', { mode: CODE_MODE_MANUAL }), null);
+  assert.equal(arCodeError('AR-9999', { mode: CODE_MODE_MANUAL }), null);
+  assert.equal(fgCodeError('FG-109-01-002-1001', { mode: CODE_MODE_MANUAL }), null);
+  assert.equal(fgCodeError('FG-0109-01-002-10001', { mode: CODE_MODE_MANUAL }), null);
+  assert.equal(fgCodeError('FG-0109-03-001', { mode: CODE_MODE_MANUAL }), null);
+  // ข้อความเก่า "ให้เปิดสวิตช์ระบบใหม่" ต้องไม่กลับมา — ไม่ใช่ทางเดียวที่ได้รหัสแบบนี้แล้ว
+  for (const code of ['AR-1001', 'AR-10', 'AR-10001']) {
+    assert.doesNotMatch(String(arCodeError(code, { mode: CODE_MODE_MANUAL })), /เปิดสวิตช์ระบบใหม่/);
+  }
+  // จำนวนหลักที่ไม่ใช่ทั้งสองแบบ = ผิดรูปแบบตามเดิม และข้อความบอกทั้งสองแบบที่พิมพ์ได้
+  const wrong = arCodeError('AR-10', { mode: CODE_MODE_MANUAL });
+  assert.match(wrong, /AR-AAA /);
+  assert.match(wrong, /AR-AAAA/);
   assert.match(arCodeError('AR-10001', { mode: CODE_MODE_MANUAL }), /รูปแบบ/);
   assert.match(fgCodeError('FG-109-01-002-100', { mode: CODE_MODE_MANUAL }), /รูปแบบ/);
   assert.match(fgCodeError('FG-109-01-002-100011', { mode: CODE_MODE_MANUAL }), /รูปแบบ/);
+  // ท่อนลูกค้า 4 หลักแต่เลขรัน 4 หลัก = ไม่ใช่ทั้งสองแบบ
+  assert.match(fgCodeError('FG-0109-01-002-1001', { mode: CODE_MODE_MANUAL }), /FG-AAAA-BB-CCC-DDDDD/);
 });
 
-// แอดมินซ่อมเลข AR ได้ทุกรูปแบบ (มติผู้ใช้ 2026-08-24) — `allowIssued` เปิดเฉพาะตอน **แก้**
-// ทะเบียนโดยแอดมิน · ตอนสร้างยังห้ามพิมพ์รูปแบบที่ระบบออกให้เหมือนเดิมทุกประการ
-test('allowIssued: แอดมินพิมพ์ได้ทั้งรูปแบบเดิมและรูปแบบที่ระบบออกให้', () => {
-  assert.equal(arCodeError('AR-1001', { mode: CODE_MODE_MANUAL, allowIssued: true }), null);
-  assert.equal(arCodeError('AR-109', { mode: CODE_MODE_MANUAL, allowIssued: true }), null);
-  // ผิดรูปแบบยังผิดเหมือนเดิม และข้อความต้องบอกทั้งสองแบบที่พิมพ์ได้
-  const wrong = arCodeError('AR-10', { mode: CODE_MODE_MANUAL, allowIssued: true });
-  assert.match(wrong, /AR-AAA/);
-  assert.match(wrong, /AR-AAAA/);
-  assert.match(arCodeError('', { mode: CODE_MODE_MANUAL, allowIssued: true }), /กรุณากรอก/);
-  // ค่าตั้งต้นต้องเป็น "ห้าม" — ผู้เรียกที่ลืมส่งธงต้องได้กติกาเดิม ไม่ใช่กติกาแอดมิน
-  assert.match(arCodeError('AR-1001', { mode: CODE_MODE_MANUAL }), /เปิดสวิตช์ระบบใหม่/);
-  // โหมด auto ไม่เกี่ยวกับธงนี้เลย (ระบบออกเลขเอง ไม่มีใครพิมพ์)
-  assert.match(arCodeError('AR-109', { mode: CODE_MODE_AUTO, allowIssued: true }), /4 หลัก/);
+// รหัสรูปแบบใหม่ที่พิมพ์เองต้องถูกต้องเท่ากับที่ระบบออกให้ — หมวด 03/04 ไม่มีเลขรัน หมวดอื่นต้องมี
+test('กรอกเองรูปแบบระบบใหม่: เลขรันต้องตรงกับหมวด (03/04 ไม่มี · หมวดอื่นต้องมี)', () => {
+  assert.match(fgCodeError('FG-0109-01-002', { mode: CODE_MODE_MANUAL }), /หมวด 01-002 ต้องเป็น FG-AAAA-BB-CCC-DDDDD/);
+  assert.match(fgCodeError('FG-0109-03-001-10001', { mode: CODE_MODE_MANUAL }), /หมวด 03-001 ต้องเป็น FG-AAAA-BB-CCC$/);
+  assert.equal(fgCodeError('FG-0109-04-003', { mode: CODE_MODE_MANUAL }), null);
+  // รูปแบบเดิมยังยอมทั้งสองแบบทุกหมวดเหมือนเดิม (ทะเบียนเก่ามีอยู่จริง)
+  assert.equal(fgCodeError('FG-109-01-002', { mode: CODE_MODE_MANUAL }), null);
+  assert.equal(fgCodeError('FG-109-03-001-1001', { mode: CODE_MODE_MANUAL }), null);
+});
+
+// ท่อน AAAA ของรหัสรูปแบบใหม่ต้องเป็นของลูกค้าเจ้าของ (มติ 12/11/2026 "ท่อนลูกค้าเดินตามเจ้าของ")
+test('กรอกเองรูปแบบระบบใหม่: ท่อนลูกค้าต้องตรงกับลูกค้าที่เลือก เมื่อผู้เรียกส่ง arCode มา', () => {
+  const manual = (arCode) => ({ mode: CODE_MODE_MANUAL, arCode });
+  assert.equal(fgCodeError('FG-0109-01-002-10001', manual('AR-109')), null);
+  assert.equal(fgCodeError('FG-1050-01-002-10400', manual('AR-1050')), null);
+  const mismatch = fgCodeError('FG-1050-01-002-10400', manual('AR-306'));
+  assert.match(mismatch, /1050/);
+  assert.match(mismatch, /FG-0306-/);   // บอกว่าต้องขึ้นต้นด้วยอะไร
+  // ลูกค้าไม่มีรหัส/รหัสผิดรูป = ประกอบท่อนลูกค้าไม่ได้ ⇒ ชี้ไปรูปแบบเดิม
+  assert.match(fgCodeError('FG-0109-01-002-10001', manual(null)), /FG-AAA-BB-CCC-DDDD/);
+  assert.match(fgCodeError('FG-0109-01-002-10001', manual('CUST-9')), /ไม่ใช่รูปแบบ AR/);
+  // รูปแบบเดิมไม่ตรวจท่อนลูกค้า (ทะเบียนเก่ามีใบที่ไม่ตรงอยู่จริง)
+  assert.equal(fgCodeError('FG-109-01-002-1001', manual('AR-306')), null);
+  // ไม่ส่ง arCode = ไม่ตรวจท่อนนี้ (ผู้เรียกที่ไม่รู้เจ้าของ)
+  assert.equal(fgCodeError('FG-1050-01-002-10400', { mode: CODE_MODE_MANUAL }), null);
 });
 
 // 🔴 เลข 4 หลักนำศูนย์ = ท่อนลูกค้าของรหัส FG ไปชนกับรหัสเก่า 3 หลัก (AR-0306 vs AR-306
-// เติมศูนย์แล้วได้ `0306` เหมือนกัน) ⇒ ห้ามแม้เป็นแอดมิน · ข้อความต้องชี้ทางที่ถูกให้ด้วย
+// เติมศูนย์แล้วได้ `0306` เหมือนกัน) ⇒ ห้ามทุกคน · ข้อความต้องชี้ทางที่ถูกให้ด้วย
 // เพราะเคสจริงคือ "เผลอสร้างด้วยระบบใหม่ ต้องแก้กลับเป็นเลขเก่า" ซึ่งพิมพ์ 3 หลักได้อยู่แล้ว
-test('allowIssued: เลข 4 หลักต่ำกว่า 1001 ห้าม — ท่อนรหัส FG จะชนกับรหัสเก่า', () => {
-  const admin = { mode: CODE_MODE_MANUAL, allowIssued: true };
-  const err = arCodeError('AR-0306', admin);
+test('กรอกเอง: เลข AR 4 หลักต่ำกว่า 1001 ห้าม — ท่อนรหัส FG จะชนกับรหัสเก่า', () => {
+  const manual = { mode: CODE_MODE_MANUAL };
+  const err = arCodeError('AR-0306', manual);
   assert.match(err, /AR-1001/);   // บอกว่าเลขของระบบเริ่มที่ไหน
   assert.match(err, /AR-306/);    // และบอกว่าถ้าจะใช้เลขเก่าให้พิมพ์อะไร
   assert.equal(customerCodeSegment('AR-0306'), customerCodeSegment('AR-306')); // เหตุผลที่ห้าม
-  assert.match(arCodeError('AR-0001', admin), /AR-001/);
-  assert.match(arCodeError('AR-0000', admin), /AR-000/);
+  assert.match(arCodeError('AR-0001', manual), /AR-001/);
+  assert.match(arCodeError('AR-0000', manual), /AR-000/);
   // ขอบเขตพอดี: 1001 ผ่าน · 1000 ไม่ผ่าน
-  assert.equal(arCodeError(formatArCode(AR_FIRST_NUMBER), admin), null);
-  assert.match(arCodeError('AR-1000', admin), /ระบบไม่เคยออกให้/);
-  // รูปเดิม 3 หลัก (เคสจริงของผู้ใช้) ต้องไม่ถูกแตะเลย
-  assert.equal(arCodeError('AR-306', admin), null);
-  assert.equal(arCodeError('AR-001', admin), null);
+  assert.equal(arCodeError(formatArCode(AR_FIRST_NUMBER), manual), null);
+  assert.match(arCodeError('AR-1000', manual), /ระบบไม่เคยออกให้/);
+  // รูปเดิม 3 หลักต้องไม่ถูกแตะเลย
+  assert.equal(arCodeError('AR-306', manual), null);
+  assert.equal(arCodeError('AR-001', manual), null);
+  // โหมด auto ยังเป็นกติกาเดิม (ระบบออกเลขเอง ไม่มีใครพิมพ์)
+  assert.match(arCodeError('AR-109', { mode: CODE_MODE_AUTO }), /4 หลัก/);
 });
 
 // ค่าที่มีช่องว่างติดมาต้องผ่านด่านได้เหมือนเดิม (ตัวตรวจ trim ให้) — ข้อควรระวังคือ
 // **ผู้เรียกต้องบันทึกค่าที่ตัดแล้ว** ไม่ใช่ค่าดิบ ไม่งั้นด่านกันซ้ำ/unique มองเป็นคนละค่า
 // (PATCH /api/customers/[id] ตัดก่อนทุกด่านแล้วเขียนค่าที่ตัดแล้วลงตาราง)
 test('ช่องว่างหัวท้ายไม่ทำให้ด่านรูปแบบเพี้ยน', () => {
-  assert.equal(arCodeError(' AR-1009 ', { mode: CODE_MODE_MANUAL, allowIssued: true }), null);
+  assert.equal(arCodeError(' AR-1009 ', { mode: CODE_MODE_MANUAL }), null);
   assert.equal(arCodeError('  AR-306  ', { mode: CODE_MODE_MANUAL }), null);
 });
 
@@ -204,7 +226,8 @@ test('กรอกเอง: FG-AAA-BB-CCC ไม่มีท่อน DDDD ก�
     /ไม่ตรงกับหมวดที่เลือก/,
   );
   // จำนวนหลักอื่นยังผิดรูปแบบ — ไม่ได้เปิดกว้างทั้งหมด
-  assert.match(fgCodeError('FG-1090-01-002', { mode: CODE_MODE_MANUAL }), /เปิดสวิตช์ระบบใหม่/);
+  // FG-1090-01-002 = รูปแบบระบบใหม่ไร้เลขรัน ⇒ หมวด 01 ต้องมีเลขรัน (มติ 17/12/2026)
+  assert.match(fgCodeError('FG-1090-01-002', { mode: CODE_MODE_MANUAL }), /FG-AAAA-BB-CCC-DDDDD/);
   assert.match(fgCodeError('FG-109-01-02', { mode: CODE_MODE_MANUAL }), /รูปแบบ/);
 });
 

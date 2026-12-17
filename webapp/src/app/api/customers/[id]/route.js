@@ -308,7 +308,9 @@ export async function PATCH(request, { params }) {
         { status: 400 },
       );
     }
-    const codeError = arCodeError(nextArCode, { mode: CODE_MODE_MANUAL, allowIssued: mayEditIssued });
+    // รูปแบบ: กรอกเองรับทั้ง AR-AAA และ AR-AAAA (มติเจ้าของ 17/12/2026 · เดิมรูปแบบใหม่เปิดเฉพาะแอดมิน)
+    // สิทธิ์แอดมินที่เหลือคือ "แก้ใบที่รหัสเป็นรูปแบบระบบใหม่อยู่แล้ว" (ด่าน isAutoArCode ข้างบน)
+    const codeError = arCodeError(nextArCode, { mode: CODE_MODE_MANUAL });
     if (codeError) return Response.json({ error: codeError }, { status: 400 });
     const { data: dup, error: dupError } = await supabase
       .from('customers')
