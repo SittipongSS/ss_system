@@ -22,6 +22,7 @@ import { resolveOptionalRefs } from '@/lib/requests/optionalRefs';
 import { normalizeScentBriefs } from '@/lib/requests/scentBriefs';
 import { normalizePdr } from '@/lib/requests/pdr';
 import { normalizePdrTargets } from '@/lib/requests/pdrTargets';
+import { pdrUrgencyColumns } from '@/lib/requests/pdrUrgency';
 import { pdrTargetScentCheck } from '@/lib/requests/pdrTargetScents';
 import { scentCountForOrder, scentDesignOrderError } from '@/lib/requests/scentDesignOrders';
 import { loadScentOrderOwners } from '@/lib/requests/scentOrderLinksAdmin';
@@ -45,7 +46,7 @@ import { canManageRequest } from '@/lib/requests/access';
 import {
   deptForRequest, requestDeptError,
   legacyKindError, requestLineShape, requestUsesPdr, requestKindLabel, requestNeedsRef,
-  requestPdrRowsPickScent, requestUsesScentBriefs,
+  requestPdrRowsPickScent, requestPdrScentSource, requestUsesScentBriefs,
   requestVariantKey,
   requestNormalizeDates,
   requestShapeError,
@@ -562,6 +563,7 @@ export async function POST(request) {
         label: b.label,
         brief: b.brief,
         researchTopic: b.researchTopic,
+        researchMode: b.researchMode,
         inspiration: b.inspiration,
         likedNotes: b.likedNotes,
         dislikedNotes: b.dislikedNotes,
@@ -594,6 +596,13 @@ export async function POST(request) {
       body: body.body ? String(body.body).trim().slice(0, 4000) : null,
       urgent: !!body.urgent,
       urgentReason: body.urgent ? (body.urgentReason || null) : null,
+      /* ⭐ ใบ PDR: **ระบบคำนวณด่วนเอง** (ฟอร์มใหม่ · มติเจ้าของ 17/12/2026 · `pdrUrgency.js`) — ทับค่าที่ส่งมา
+         ด่วน = วันที่ต้องการรับงานเร็วกว่าวันมาตรฐานของประเภทงาน · ไม่มีสวิตช์ให้กดบนจอแล้ว */
+      ...(requestUsesPdr(subject) ? pdrUrgencyColumns({
+        scentSource: requestPdrScentSource(subject),
+        jobType: pdrColumns.pdrRequestType || '',
+        dueDate: shaped.requestedDueDate || '',
+      }) : {}),
       dealId,
       // SO ของบรีฟกลิ่น (บังคับ+ด่านเต็ม) หรือ SO อ้างอิงของขอเอกสาร (ม-88) — ช่องเดียวกัน
       salesOrderId: salesOrderId || optionalSalesOrderId,

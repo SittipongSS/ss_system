@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   PDR_COLUMNS, PDR_FIELDS, PDR_FRAGRANCE_OIL_CODE, PDR_SECTIONS, PDR_SIGNER_FIELDS,
   pdrArtworkError, pdrContext, pdrFieldText, pdrFieldVisible, pdrIsArrayField,
-  pdrFormContext, pdrRailSections, pdrRailSectionsFromRequest,
+  pdrFormContext, pdrLayout, pdrLayoutKeys, pdrRailSections, pdrRailSectionsFromRequest,
   pdrSectionGroups, pdrSectionRows, pdrValuesFrom,
 } from './pdrFields.js';
 import { pdrTargetValuesFrom } from './pdrTargets.js';
@@ -25,7 +25,9 @@ test('ทะเบียนครอบคลุมคอลัมน์ pdr* �
   // + 1 ของ 0228: หัวน้ำหอมนำไปใช้กับอะไร
   // + 1 ของ 0261: AE Supervisor ย้ายจาก `approvedByName` มาเป็นชื่อบนกระดาษ (ม-124)
   // + 3 ของ 0352: สวิตช์ที่อยู่จัดส่ง (1.7.1) · Archetype ของแบรนด์ + ข้อความเขียนต่อ (1.15)
-  assert.equal(PDR_COLUMNS.length, 42);
+  // + 6 ของ 0444 (ฟอร์มใหม่ 18/12/2026): บรีฟเนื้อสูตร · Performance · ทดสอบ/วิจัย + รายละเอียด (PDR สูตร) ·
+  //   ขอ Allergen (PDR กลิ่น) · เอกสารอื่นที่ต้องการ (รายการ)
+  assert.equal(PDR_COLUMNS.length, 48);
 });
 
 test('ชื่อผู้เซ็นเป็นช่องบนกระดาษ ไม่ใช่ role — ป้ายตรงกับตารางลายเซ็นของ FM-RD-01', () => {
@@ -164,12 +166,14 @@ test('⭐ ปุ่มสลับโหมดบรีฟเรียกกต�
 // หัวไฟล์ `ui/Input.js` เขียนกฎไว้แล้วว่าช่องเงินต้องใช้ `MoneyInput` แต่ไม่มีอะไรบังคับ
 test('⭐ ช่องเงินของ PDR ต้องเป็น MoneyInput ทุกช่อง ไม่ใช่ช่องข้อความอิสระ', () => {
   const src = readFileSync('src/components/requests/PdrForm.js', 'utf8');
-  const moneyFields = PDR_FIELDS.filter((f) => f.type === 'money');
-  assert.equal(moneyFields.length > 0, true);
-  assert.equal(
-    (src.match(/<MoneyInput\b/g) || []).length, moneyFields.length,
-    `ทะเบียนมีช่องเงิน ${moneyFields.length} ช่อง — ฟอร์มต้องมี <MoneyInput> ครบเท่ากัน`,
-  );
+  // ⭐ ฟอร์มใหม่ (18/12/2026): ช่องเงินบนหัวใบที่ยังอยู่บนจอ = มูลค่าโปรเจกต์ (PDR กลิ่น) · ช่องเดิมทั้งใบเป็น legacy
+  const onScreen = new Set([...pdrLayoutKeys('briefs'), ...pdrLayoutKeys('registry')]);
+  const moneyFields = PDR_FIELDS.filter((f) => f.type === 'money' && !f.legacy && onScreen.has(f.key));
+  assert.deepEqual(moneyFields.map((f) => f.key), ['projectValue']);
+  assert.match(src, /<MoneyInput id="pdr-value"/);
+  /* แถวสินค้า: ต้นทุน F/FB (ตัวช่วย `costField` ตัวเดียว) · ราคาที่ S&S ขาย · ราคาขายปลีก = 3 จุด
+     ⚠️ ช่องเงินใหม่ต้องเพิ่มเลขนี้ — และต้องเป็น MoneyInput ไม่ใช่ Input type=number */
+  assert.equal((src.match(/<MoneyInput\b/g) || []).length, moneyFields.length + 3);
 });
 
 // 🐞 บทเรียนซ้ำสองรอบในไฟล์นี้: ของที่ต้อง "เดินสายไปด้วย" แล้วลืม จะหายเงียบ —
@@ -194,7 +198,8 @@ test('⭐ แถว 2.2/2.3 ต้องถูกเดินสายครบ�
     // ⭐ จอสรุปกับเอกสารอ่านข้อ 2.1–2.7 ผ่าน `pdrTargetFacts` ตัวเดียวกัน (mig 0352) —
     //    ไม่ใช่ต่างคนต่างไล่ `PDR_TARGET_KINDS` เองแบบเดิม
     'src/lib/materialPricesAdmin.js': [/dept_request_pdr_targets/],
-    'src/components/requests/PdrSummary.js': [/pdrTargetFacts/],
+    // ⭐ ฟอร์มใหม่ (18/12/2026): จอสรุปใช้ข้อของจอ (`pdrTargetScreenFacts`) · กระดาษงวด 2 ยังเป็น `pdrTargetFacts`
+    'src/components/requests/PdrSummary.js': [/pdrTargetScreenFacts/],
     'src/lib/requests/pdrDocument.js': [/pdrTargetFacts/],
     // ด่านกลิ่นรายแถว (ข้อ 2.1) ทั้งสองทางของ server + ด่านกดส่ง
     'src/lib/requests/stages.js': [/pdrTargetsSubmitError/],
@@ -221,7 +226,9 @@ test('⭐ แถว 2.2/2.3 ต้องถูกเดินสายครบ�
 test('⭐ ทุกช่องที่มีเพดานความยาว ต้องมี maxLength บนกล่องกรอกด้วย', () => {
   const src = readFileSync('src/components/requests/PdrForm.js', 'utf8');
   // ช่องเลือก (select) พิมพ์เองไม่ได้อยู่แล้ว · ช่อง legacy ไม่มีกล่องบนฟอร์ม
-  const typed = PDR_FIELDS.filter((f) => f.max && !f.legacy && f.type !== 'select');
+  // ⭐ ฟอร์มใหม่ (18/12/2026): ช่องที่ผังของทั้งสองชนิดไม่ใช้แล้ว (เอกสาร "อื่น ๆ ระบุ") ไม่มีกล่องบนฟอร์ม
+  const onScreen = new Set([...pdrLayoutKeys('briefs'), ...pdrLayoutKeys('registry')]);
+  const typed = PDR_FIELDS.filter((f) => f.max && !f.legacy && f.type !== 'select' && onScreen.has(f.key));
   assert.equal(typed.length > 0, true);
   // สามทางที่ฟอร์มส่งเพดานเข้าไป: ระบุคีย์ตรง ๆ · ลูป VP (`cap(key)`) · ลูปผู้เซ็น (`f.max`)
   const looped = new Set(['vpAttribute', 'vpBenefit', 'vpValue',
@@ -577,7 +584,10 @@ test('⭐ รางหมวด PDR: โหมดอ่านกับโหม�
     { withBriefs: requestUsesScentBriefs(row) },
   );
   assert.deepEqual(read, edit);
-  assert.ok(read.some((s) => s.key === 'briefs'), 'พัฒนากลิ่นต้องมีหมวดบรีฟ');
+  // ⭐ ฟอร์มใหม่ (18/12/2026): หมวด "บรีฟกลิ่น" ของ PDR กลิ่นนับก้อนบรีฟรวมกับช่องระดับใบ
+  const brief = read.find((s) => s.key === 'brief');
+  assert.ok(brief, 'พัฒนากลิ่นต้องมีหมวดบรีฟ');
+  assert.equal(brief.label, 'บรีฟกลิ่น');
 });
 
 test('⭐ พัฒนาสูตร NPD ไม่มีหมวดบรีฟกลิ่น — กลิ่นมาจากทะเบียนรายแถวสินค้า', () => {
@@ -586,46 +596,46 @@ test('⭐ พัฒนาสูตร NPD ไม่มีหมวดบรี�
   const rail = pdrRailSectionsFromRequest(
     { kind: 'formula_dev', variant: 'npd' }, [{ brief: 'หลงมา' }], [],
   );
-  assert.ok(!rail.some((s) => s.key === 'briefs'));
-  assert.deepEqual(rail.map((s) => s.key), ['request', 'customer', 'spec', 'regulatory', 'signers']);
+  assert.deepEqual(rail.map((s) => s.key), ['ref', 'job', 'customer', 'brief', 'spec', 'pack', 'doc', 'signers']);
+  // ⭐ หมวด "กลิ่น + บรีฟสูตร" นับเฉพาะช่องของใบ (บรีฟเนื้อสูตร · Performance · ทดสอบ/วิจัย) — ก้อนบรีฟที่หลงมาไม่เข้าตัวหาร
+  const brief = rail.find((s) => s.key === 'brief');
+  assert.equal(brief.label, 'กลิ่น + บรีฟสูตร');
+  assert.equal(brief.count.total, 3);
+  assert.equal(brief.count.filled, 0);
 });
 
 test('⭐ ตัวหารของเกจต้องไม่นับช่องที่คนกรอกแตะไม่ได้', () => {
-  // ใบ New Product: "รหัสสินค้า/ลูกค้าก่อนหน้า" ซ่อนตาม `showFor` ⇒ กรอกไม่ได้ตลอดกาล
-  // และช่อง `derived` ระบบเติมให้เอง ⇒ ทั้งสองอย่างอยู่ในตัวหารไม่ได้ ไม่งั้นหมวดนี้
-  // ค้างที่ 6/8 ตลอดไปและจุดสีไม่มีวันเขียว ทั้งที่ผู้ใช้กรอกครบทุกช่องของตัวเองแล้ว
-  const section = pdrRailSectionsFromRequest({ pdrRequestType: 'new_product' }, [], [])
-    .find((s) => s.key === 'request');
-  assert.equal(section.count.total, 1);
-  assert.equal(section.count.filled, 1);
+  // ช่อง `derived` (วันที่คาดหวังส่งตัวอย่าง) ระบบเติมเอง ⇒ ไม่เข้าตัวหาร · หมวดข้อมูลอ้างอิงจึงเป็น 0/0
+  // ⭐ ฟอร์มใหม่ (18/12/2026): ประเภทงาน · วันที่ต้องการสินค้า · กำหนดวางจำหน่าย = 3 ช่องของ PDR กลิ่น
+  const scent = pdrRailSectionsFromRequest({ kind: 'scent_dev', pdrRequestType: 'new_product' }, [], []);
+  assert.equal(scent.find((s) => s.key === 'ref').count.total, 0);
+  const job = scent.find((s) => s.key === 'job');
+  assert.equal(job.count.total, 3);
+  assert.equal(job.count.filled, 1);
 
-  // เปลี่ยนเป็น Product Modification แล้วช่องนั้นถึงจะนับ
-  const modified = pdrRailSectionsFromRequest({ pdrRequestType: 'modification' }, [], [])
-    .find((s) => s.key === 'request');
-  assert.equal(modified.count.total, 2);
+  // PDR สูตร: "อ้างอิงสูตร / FG เดิม" นับเฉพาะงานแก้จากสูตรเดิม (`showFor`)
+  const npd = (t) => pdrRailSectionsFromRequest({ kind: 'formula_dev', variant: 'npd', pdrRequestType: t }, [], [])
+    .find((s) => s.key === 'job');
+  assert.equal(npd('new_product').count.total, 3);
+  assert.equal(npd('modification').count.total, 4);
 });
 
 test('หมวดที่ไม่มีช่องบังคับต้องประกาศ `optional` — รางจะได้ไม่ขึ้น 0/6 เหมือนงานค้าง', () => {
   const signers = pdrRailSectionsFromRequest({}, [], []).find((s) => s.key === 'signers');
   assert.equal(signers.count.optional, true);
   // หมวดที่มีช่องบังคับจริงต้องไม่ติดธงนี้
-  const spec = pdrRailSectionsFromRequest({}, [], []).find((s) => s.key === 'request');
-  assert.ok(!spec.count.optional);
+  const job = pdrRailSectionsFromRequest({}, [], []).find((s) => s.key === 'job');
+  assert.ok(!job.count.optional);
 });
 
-test('⭐ เลขหมวดบนราง = เลขบนกระดาษ ไม่ใช่ลำดับในราง', () => {
-  // 🐞 เดิมนับ index+1 ⇒ "3 ข้อกำหนดผลิตภัณฑ์" แต่ข้อย่อยข้างในเป็น 2.x — ผู้ใช้ถามเอง
-  //    ว่าทำไม (2026-09-11) · หมวดที่กระดาษไม่มีเลข (ข้อมูลคำขอ/เอกสาร/ผู้เซ็น) ต้องไม่มีเลข
+test('⭐ รางของฟอร์มใหม่ = หมวดตามผัง `pdrLayout` ของชนิด PDR (ไม่มีเลขข้อของกระดาษเดิม)', () => {
+  // ⭐ มติเจ้าของ 17–18/12/2026 — ฟอร์มใหม่จัดกลุ่มตามชีตเสนอ FM-RD-01 · กระดาษงวด 2 ยังเป็นแบบเดิม
+  //    ⇒ ป้ายรางคือชื่อหมวดของผังเป๊ะ (เลข 1 / 2 / 2.1 ของกระดาษเดิมจะชี้ผิดที่)
   const rail = pdrRailSectionsFromRequest({ kind: 'scent_dev' }, [], []);
-  assert.deepEqual(rail.map((s) => s.key), [
-    'request', 'customer', 'briefs', 'spec', 'regulatory', 'signers',
-  ]);
-  const byKey = Object.fromEntries(rail.map((s) => [s.key, s.label]));
-  assert.equal(byKey.request, PDR_SECTIONS.find((s) => s.key === 'request').title);
-  assert.equal(byKey.customer, '1 ข้อมูลลูกค้า/แบรนด์');
-  assert.equal(byKey.briefs, '2.1 บรีฟกลิ่น');
-  assert.equal(byKey.spec, '2 ข้อกำหนดผลิตภัณฑ์');
-  assert.ok(!/^\d/.test(byKey.regulatory) && !/^\d/.test(byKey.signers));
+  assert.deepEqual(rail.map((s) => s.key), ['ref', 'job', 'customer', 'brief', 'spec', 'doc', 'signers']);
+  const titles = Object.fromEntries(pdrLayout('briefs').map((g) => [g.key, g.title]));
+  for (const s of rail) assert.equal(s.label, titles[s.key]);
+  assert.ok(rail.every((s) => !/^\d/.test(s.label)));
 });
 
 /* ── ช่องผู้เซ็นผูกกับตำแหน่งในระบบ (มติผู้ใช้ 2026-09-01) ──────────────────

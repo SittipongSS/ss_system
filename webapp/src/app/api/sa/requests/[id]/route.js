@@ -23,6 +23,8 @@ import { canEditPdr, editPdrError } from '@/lib/requests/pdrEdit';
 import { normalizePdr } from '@/lib/requests/pdr';
 import { pdrChangeSummary, pdrTargetChangeLines } from '@/lib/requests/pdrChanges';
 import { normalizePdrTargets, pdrTargetsSubmitError } from '@/lib/requests/pdrTargets';
+import { pdrUrgencyColumns } from '@/lib/requests/pdrUrgency';
+import { businessDayKey } from '@/lib/datePeriods';
 import { pdrTargetKeep, pdrTargetScentCheck } from '@/lib/requests/pdrTargetScents';
 import {
   npdSyncClosurePatch, npdWorkRowsEmpty, npdWorkRowsError, npdWorkRowsScentError, npdWorkRowsSummary,
@@ -50,7 +52,7 @@ import { briefBoard } from '@/lib/requests/briefBoard';
 import { assignBriefPerfumerError, briefPerfumerPatch } from '@/lib/requests/briefPerfumer';
 import {
   requestLineShape, requestUsesItems, requestUsesPdr, requestKindLabel, requestNeedsRef,
-  requestPdrRowsPickScent, requestUsesDeliveredRows, requestUsesScentBriefs,
+  requestPdrRowsPickScent, requestPdrScentSource, requestUsesDeliveredRows, requestUsesScentBriefs,
   requestVariantKey, requestVariantLabel,
   requestShapeError,
   requestResultDateOnly, requestRequiredFileCount, requestRequiredFiles, requestSubmitGapsError,
@@ -614,6 +616,15 @@ export async function PATCH(request, { params }) {
       issueDocNo = true;
       patch.status = 'pending';
       patch.submittedAt = nowIso;
+      /* ⭐ ใบ PDR: **ด่วนคิดใหม่ ณ วันยื่น** (ฟอร์มใหม่ · มติเจ้าของ 17/12/2026 · `pdrUrgency.js`) — ร่างที่ค้างไว้
+         หลายวันแล้วค่อยส่ง ระยะเวลาที่ให้ RD สั้นลงจริง ⇒ ธงด่วนต้องตามวันยื่น ไม่ใช่วันที่เปิดร่าง */
+      if (requestUsesPdr(before)) {
+        Object.assign(patch, pdrUrgencyColumns({
+          scentSource: requestPdrScentSource(before),
+          jobType: before.pdrRequestType || '',
+          dueDate: before.requestedDueDate || '',
+        }));
+      }
       summary = `ส่งคำร้อง ${before.docNo || id} ถึงฝ่าย ${before.dept}`;
     } else if (action === 'acknowledge') {
       if (!canAnswerRequest(user, before)) {
@@ -1070,6 +1081,18 @@ export async function PATCH(request, { params }) {
          ⇒ ส่ง **แถวพื้นที่ที่มีอยู่จริง** เข้าไปให้ด่านเห็นใบทั้งใบตามเจตนาของมัน
          (`findRequest` โหลด `surveyZones` มาให้แล้วสำหรับหัวข้อนี้) */
       // ⚠️ `variant` = รูปแบบของใบ **หลังบันทึกนี้** ไม่ใช่ค่าดิบในแถว (หัวข้อที่ไม่มีรูปแบบ = ไม่ส่ง)
+      /* ⭐ ใบ PDR: ด่วนคิดเองจากประเภทงาน + วันที่ต้องการรับงาน (มติเจ้าของ 17/12/2026) — ทับสวิตช์ที่ส่งมา
+         ⚠️ ใบที่ยื่นแล้วนับจากวันยื่น ไม่ใช่วันนี้ — แก้หัวใบทีหลังต้องไม่ทำให้งานกลายเป็นด่วนเพราะเวลาผ่านไปเอง
+         ⚠️ ประเภทงานอยู่ในแบบฟอร์ม PDR — ส่งมาด้วยก็ใช้ค่าใหม่ ไม่ส่ง = ค่าเดิมของใบ */
+      if (requestUsesPdr(target)) {
+        const pdrBody = body.pdr && typeof body.pdr === 'object' ? body.pdr : null;
+        Object.assign(next, pdrUrgencyColumns({
+          scentSource: requestPdrScentSource(target),
+          jobType: pdrBody && 'requestType' in pdrBody ? String(pdrBody.requestType || '') : (before.pdrRequestType || ''),
+          dueDate: next.requestedDueDate || '',
+          today: before.submittedAt ? businessDayKey(before.submittedAt) : null,
+        }));
+      }
       const shapeError = requestShapeError(before.kind, {
         zones: before.surveyZones || [],
         ...before, ...next,
@@ -1120,6 +1143,15 @@ export async function PATCH(request, { params }) {
       const { columns, error: pdrError } = normalizePdr(body.pdr);
       if (pdrError) return Response.json({ error: pdrError }, { status: 400 });
       Object.assign(patch, columns);
+      // ⭐ ประเภทงานเปลี่ยน = วันมาตรฐานเปลี่ยน ⇒ ด่วนคิดใหม่ (ตัวเดียวกับ POST/update · นับจากวันยื่นถ้ายื่นแล้ว)
+      if (requestUsesPdr(before)) {
+        Object.assign(patch, pdrUrgencyColumns({
+          scentSource: requestPdrScentSource(before),
+          jobType: columns.pdrRequestType || '',
+          dueDate: before.requestedDueDate || '',
+          today: before.submittedAt ? businessDayKey(before.submittedAt) : null,
+        }));
+      }
 
       /* ⭐ ข้อ 2.2/2.3 · ต้นทุน/ราคาขายรายสินค้า (mig 0229) — **ตรวจตรงนี้ ก่อนเขียน
          อะไรลง DB** ตามกฎเดียวกับที่ route สร้างใบเขียนไว้ ("ตรวจก่อน insert เสมอ") ·
@@ -1240,6 +1272,8 @@ export async function PATCH(request, { params }) {
             label: row.label,
             brief: row.brief,
             researchTopic: row.researchTopic,
+            // ฟอร์มใหม่ (mig 0444) — ทดสอบ / วิจัยของบรีฟก้อนนี้
+            researchMode: row.researchMode,
             inspiration: row.inspiration,
             likedNotes: row.likedNotes,
             dislikedNotes: row.dislikedNotes,
