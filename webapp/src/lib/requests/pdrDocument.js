@@ -5,13 +5,19 @@
 // ช่องติ๊กที่พิมพ์ **ทุกตัวเลือก** ไม่ใช่เฉพาะที่เลือก ล้วนมาจากกระดาษจริงทั้งหมด
 //
 // ⭐ **หน้าตาแบบใบเสนอราคา / FM-SA-04** (มติผู้ใช้ 2026-09-23 "ปรับ เอกสาร PDR ให้ใช้ 04 / QT เป็นต้นแบบ")
-//   · หัวข้อสองภาษา "ข้อมูลลูกค้า/แบรนด์ / CUSTOMER / BRAND INFORMATION" (ดู `PAPER_HEADINGS`)
+//   · หัวข้อสองภาษา "ข้อมูลลูกค้า/แบรนด์ / CUSTOMER / BRAND INFORMATION" (ดู `paperHeading`)
 //   · accent อยู่ที่ชื่อเอกสารที่เดียว · ตาราง kv เส้นบาง ป้ายแถว navy บนพื้น neutral (ดู extraCss)
 //   · ช่องลงนามเป็นกล่องของเปลือก (`signatureSection`) ตัวเดียวกับ QT/SO/04 · ก้อนท้ายชิดล่างแผ่น
 //   ⚠️ **ไม่มีกล่อง "ผู้ซื้อ / ข้อมูลอ้างอิง"** แบบ QT/04 — ข้อมูลลูกค้าอยู่ในข้อ 1.x ที่ RD ใช้อ้างเลขข้ออยู่แล้ว
 //      ยกขึ้นกล่องแล้วเลขข้อขาดช่วง และแผ่นแรกเสียที่ 50–150mm (ขัด IS-26080030 ที่ขอให้ลดจำนวนหน้า)
 //   ⚠️ **วันที่ยังเป็น ค.ศ.** ตามใบเสนอราคาตัวจริง (`fmtDate`) และมติ PDR 2026-08-10 — FM-SA-04 เป็นใบเดียวที่พิมพ์ พ.ศ.
 //   ⚠️ PDR **ไม่ตรึงฉบับ** (เรนเดอร์สดทุกครั้งที่เปิด) ⇒ ใบเก่าที่เปิดพิมพ์ซ้ำได้หน้าตาใหม่ทันที เนื้อหาเท่าเดิม
+//
+// ⭐ **ฟอร์มใหม่ งวด 2 (มติเจ้าของ 18/12/2026)** — หมวดและเลขข้อตามผังของชนิด PDR (`pdrLayout` · `pdrNumbering`)
+//    ชุดเดียวกับฟอร์มกรอกและหน้ารายละเอียด: ข้อมูลอ้างอิง (ไม่มีเลข) · 1 ประเภทงาน + กำหนดการ · 2 ลูกค้า / แบรนด์ ·
+//    3 บรีฟ · 4 ข้อกำหนดผลิตภัณฑ์ / ราคา · (5 บรรจุภัณฑ์ — PDR สูตร) · เอกสาร + ไฟล์ · ผู้เซ็น
+//    ใบเก่าที่มีช่องที่ฟอร์มใหม่ไม่ถามแล้ว พิมพ์ต่อท้ายในหมวด "บันทึกไว้แบบฟอร์มเดิม" — ไม่มีข้อมูลหายจากกระดาษ
+//    ⚠️ เลขข้อของกระดาษเดิม (1.1–2.10) ไม่ใช้แล้ว · Rev. ของแบบฟอร์มคุมที่มาตรฐานเอกสาร (ตั้งค่า) ไม่ใช่ในโค้ด
 //
 // ⚠️ ฉบับที่ออกจริงเป็น **HTML ไม่ใช่ PDF** เหมือน QT/SO ⇒ ปุ่มต้องเขียนว่า
 // "ดูฉบับที่ออกจริง" ไม่ใช่ "ดาวน์โหลด"
@@ -24,11 +30,14 @@ import {
 } from '@/lib/documentStandards';
 import { SCENT_PERFORMANCE } from '@/lib/requests/kinds/rd/scentBriefTypes';
 import {
-  PDR_BRIEF_LABELS, PDR_SECTIONS, pdrFieldText, pdrSectionGroups,
+  PDR_ARTWORK, PDR_BRIEF_ITEMS, PDR_DOCS_AUTO, PDR_FIELDS, PDR_RESEARCH_MODES, PDR_SECTIONS, pdrFieldText,
+  pdrItemLabel, pdrJobTypeLabel, pdrJobTypes, pdrLayout, pdrLegacyRows, pdrNumbering, pdrResearchOn,
 } from '@/lib/requests/pdrFields';
-import { PDR_TARGET_SPEC, pdrTargetFacts, pdrTargetSizeText } from '@/lib/requests/pdrTargets';
-import { requestPdrScentSource, requestUsesScentBriefs } from '@/lib/master/requestTypes';
-import { categoryLabel } from '@/lib/master/categoryOf';
+import {
+  PDR_COLOR_MODES, PDR_CONCENTRATIONS, PDR_TARGET_SPEC, pdrTargetScreenFacts, pdrTargetSizeText,
+} from '@/lib/requests/pdrTargets';
+import { requestPdrScentSource } from '@/lib/master/requestTypes';
+import { categoryLabel, fdaNoticeState } from '@/lib/master/categoryOf';
 import { estimateTextLines, lineMm } from '@/lib/sales/productSpecLayout';
 
 const PDR_KEY = 'pdr';
@@ -44,17 +53,25 @@ const PAPER_STATUS = [
 
 /* ── หัวข้อบนกระดาษ — **แบบใบเสนอราคา / FM-SA-04** (มติผู้ใช้ 2026-09-23 "ปรับเอกสาร PDR ให้ใช้ 04 / QT เป็นต้นแบบ")
    ⭐ หัวข้อสองภาษาแบบ "งวดชำระเงิน / PAYMENT SCHEDULE" ของใบเสนอราคา: คำไทยนำ + อังกฤษตัวเล็กสีจาง (`<span>`)
-      · คำไทย = **ชื่อหมวดในทะเบียน** (`PDR_SECTIONS[].title` ตัวเดียวกับฟอร์ม/จอสรุป) ⇒ กระดาษกับจอเรียกหมวดเดียวกันคำเดียวกัน
-      · คำอังกฤษ = หัวข้อของกระดาษ FM-RD-01 ต้นฉบับ (เดิมพิมพ์เป็นหัวข้อหลัก) ⇒ คนที่ชินกับกระดาษเดิมยังเจอคำที่คุ้น
-      · เลขหมวด (1. · 2.) คงตามกระดาษเดิม — เลขข้อ 1.x / 2.x ของ RD อ้างอิงเลขนี้
-   🐞 เดิม (ก่อน 23/09) หัวข้อเป็นอังกฤษล้วน 10.5pt มีคำไทยต่อท้ายเฉพาะหมวด 1 ("Customer / Brand Information ·
-      ข้อมูลลูกค้า/แบรนด์") ⇒ หน้าตาคนละชุดกับ QT/SO/04 ที่ใช้คู่ "ไทย / ENGLISH" */
-const SECTION_TITLE = Object.fromEntries(PDR_SECTIONS.map((s) => [s.key, s.title]));
-const PAPER_HEADINGS = {
-  request: { text: SECTION_TITLE.request, sub: '/ REQUEST INFORMATION' },
-  customer: { text: `1. ${SECTION_TITLE.customer}`, sub: '/ CUSTOMER / BRAND INFORMATION' },
-  spec: { text: `2. ${SECTION_TITLE.spec}`, sub: '/ PRODUCT SPECIFICATIONS' },
-  regulatory: { text: SECTION_TITLE.regulatory, sub: '/ REGULATORY & COMPLIANCE REQUIREMENTS' },
+      · คำไทย = **เลขหมวด + ชื่อหมวดของผัง** (`pdrGroupTitle` ตัวเดียวกับฟอร์ม/จอสรุป) · งวด 2 (18/12/2026) ใช้ผังใหม่
+      · คำอังกฤษ = ชื่อหมวดแบบกระดาษ FM-RD-01 */
+const PAPER_SUB = {
+  ref: '/ REFERENCE',
+  job: '/ JOB TYPE & SCHEDULE',
+  customer: '/ CUSTOMER / BRAND INFORMATION',
+  brief: '/ FRAGRANCE BRIEF',
+  briefRegistry: '/ FRAGRANCE & FORMULA BRIEF',
+  spec: '/ PRODUCT SPECIFICATIONS & PRICING',
+  pack: '/ PACKAGING',
+  doc: '/ DOCUMENTS & REGULATORY',
+  legacy: '/ FIELDS FROM PREVIOUS FORM',
+};
+const paperHeading = (group, scentSource) => {
+  const no = pdrNumbering(scentSource).group[group.key];
+  return {
+    text: no ? `${no}. ${group.title}` : group.title,
+    sub: (group.key === 'brief' && scentSource === 'registry' ? PAPER_SUB.briefRegistry : PAPER_SUB[group.key]) || '',
+  };
 };
 
 /* PDR เป็นเอกสารไทยล้วน (ไม่มีระบบเลือกภาษา) — ป้ายที่ยืมจากพจนานุกรมของใบเสนอราคา (หัวช่องลงนาม · "ลงชื่อ" ·
@@ -152,17 +169,7 @@ const COST = {
         แผ่นสุดท้ายที่เต็มพอดีจะโดน `overflow: hidden` ตัดช่องลงนามแถวล่างทิ้ง */
   signatures: 88,
   signatureLine: 4.6,
-  // ⭐ กล่องสินค้าหนึ่งตัว (ข้อ 2.1–2.7.3 · mig 0352) — ซ้าย 28% หัวสินค้า · ขวาสองคอลัมน์
-  // ห้าแถว (2.1 เต็มแถว · 2.2|2.3 · 2.4|2.5 · 2.6|2.7.1 · 2.7.2|2.7.3)
-  // ── รอบวัด 2026-09-11 (headless Chrome · offsetHeight) ─────────────────
-  //   ข้อความสั้นทุกช่อง (N/A ครึ่งหนึ่ง)          61.65 + margin 2 = 63.65mm
-  //   F+FB สองท่อน · หมายเหตุ 38 ตัว               66.67 + margin 2 = 68.67mm
-  //   หมายเหตุ 300 ตัว + รายละเอียด F 120 ตัว      124.09 + margin 2 = 126.09mm
-  // ⇒ ฐาน 66 (ครอบกล่องสั้นเผื่อ 2.3mm) + `halfWrapCost` ของช่องที่ยาวได้ (โมเดลได้
-  //   80.4 / 128.4 สำหรับสองกล่องหลัง = ประเมินสูงกว่าจริงทุกกล่อง ซึ่งเป็นทิศที่ปลอดภัย)
-  product: 66,
-  // บรรทัด "ไม่มีบรีฟกลิ่น" ของใบที่เลือกกลิ่นจากทะเบียน — วัดได้ 8.73 + margin 2mm
-  noBrief: 11,
+  // ⚠️ กล่องสินค้า (งวด 2) คิดรายชิ้นที่ `productCost` แล้ว — ค่าคงที่ 66mm ของกล่องห้าแถวแบบเดิมถอดออก
 };
 
 /* ข้อความยาวตกบรรทัดในช่องค่าของตาราง — บรรทัดที่เกินหนึ่ง ด้วยตัวประมาณบรรทัดของ Sarabun ชุดเดียวกับ FM-SA-04
@@ -302,41 +309,88 @@ function groupRow(group, request, context) {
   return { tr: `<tr><th>${head}</th><td>${body}${note}</td></tr>`, cost };
 }
 
-// ── ข้อ 2.1–2.7 รายสินค้า (mig 0229 · 0352) — กล่องละหนึ่งสินค้า ─────────────
+// ── รายการสินค้า (mig 0229 · 0352 · 0444) — กล่องละหนึ่งสินค้า ─────────────────────────────
 //
-// ⭐ **กล่องทรงเดียวกับบรีฟกลิ่น** (มติผู้ใช้ 2026-09-11 · ม็อกไฟนอล) — ซ้าย: "สินค้าที่ N —
-// หมวด" + ขนาด · จำนวน · ขวา: ข้อ 2.1–2.7.3 สองคอลัมน์ · เดิมพิมพ์ 2.2/2.3 เป็นสองแถวที่
-// รวมทุกสินค้า ⇒ พอสเปกย้ายลงแถว คนอ่านต้องไล่จับคู่เองว่าบรรทัดไหนของสินค้าไหน
-// ⚠️ ข้อความทุกข้อมาจาก `pdrTargetFacts` ตัวเดียวกับจอสรุป · ข้อ 2.5 พิมพ์ครบทุกตัวเลือก
-//    พร้อมช่องติ๊กเหมือนช่องติ๊กอื่นบนกระดาษ
-// ⚠️ ใบที่ยังไม่มีรายการต้องได้แถว N/A เหมือนช่องอื่น ไม่ใช่หายไปทั้งข้อ — กระดาษที่
-// พิมพ์ออกไปต้องบอกได้ว่า "ถามแล้วแต่ยังไม่มีคำตอบ"
+// ⭐ **กล่องทรงเดียวกับบรีฟกลิ่น** (มติผู้ใช้ 2026-09-11) — ซ้าย: "4.1 สินค้าที่ N — หมวด" + ขนาด · ขวา: ข้อย่อยสองคอลัมน์
+// ⭐ ฟอร์มใหม่ (งวด 2): ข้อย่อยตามชนิด PDR จาก `pdrTargetScreenFacts` ตัวเดียวกับจอ · เลข 4.x.y จาก `pdrNumbering`
+//    ลักษณะเนื้อ · ความเข้มข้น · แต่ง/ไม่แต่งสี พิมพ์ครบทุกตัวเลือกพร้อมช่องติ๊กเหมือนช่องติ๊กอื่นบนกระดาษ
+// ⚠️ ความสูงคิดจาก **ชิ้นชุดเดียวกับที่วาด** (`prodSubs`) — เดินตามการวางของ CSS grid สองคอลัมน์ (ตัวเต็มแถวขึ้นแถวใหม่)
 const TEXTURE_SPEC = PDR_TARGET_SPEC.find((f) => f.key === 'texture');
+// คอลัมน์ข้อย่อย = (186 × 72% − padding 4) / 2 − ช่องไฟ ≈ 63.4mm · ปัดลงเป็น 60 (ประเมินแคบ = บรรทัดมากกว่าจริง = ปลอดภัย)
+const PROD_COL_MM = 60;
+// คอลัมน์ซ้าย 186 × 28% − padding 4 ≈ 48mm · ปัดลง
+const PROD_LEFT_MM = 46;
+const WIDE_PROD = new Set(['scent', 'note']);
 
-function productBlock(row, index, { categoryName, scentSource }) {
-  const facts = pdrTargetFacts(row, { scentSource });
-  const sub = (f) => {
-    const body = f.key === 'texture'
-      ? optionList(TEXTURE_SPEC.options, row.texture)
-      : `<span class="subBody">${cell(f.value)}</span>`;
-    return `<div class="sub${f.key === 'scent' ? ' wide' : ''}">
-      <span class="subHead"><span class="no">${esc(f.no)}</span>${esc(f.label)}</span>${body}
-    </div>`;
-  };
-  return `<section class="briefBlock prodBlock">
-    <div class="briefLeft">
-      <h4>สินค้าที่ ${index + 1} — ${esc(categoryName(row.categoryCode))}</h4>
-      <p class="briefText">${cell(pdrTargetSizeText(row))}</p>
-    </div>
-    <div class="briefRight prodRight">${facts.map(sub).join('')}</div>
-  </section>`;
+function prodSubs(row, { scentSource, num }) {
+  return pdrTargetScreenFacts(row, { scentSource }).map((f) => {
+    const no = num.target[f.key] || '';
+    let html;
+    let lines;
+    if (f.key === 'texture') {
+      html = optionList(TEXTURE_SPEC.options, row.texture);
+      lines = TEXTURE_SPEC.options.length;
+    } else if (f.key === 'concentration') {
+      html = optionList(PDR_CONCENTRATIONS, row.concentration);
+      lines = PDR_CONCENTRATIONS.length;
+    } else if (f.key === 'color') {
+      const text = paperText(String(row.color ?? '').trim());
+      // แถวเดิม (ไม่มีตัวเลือกแต่ง/ไม่แต่ง) ที่มีข้อความสี — พิมพ์ข้อความอย่างเดียว ไม่ติ๊กให้
+      html = optionList(PDR_COLOR_MODES, row.colorMode) + (text ? `<span class="subBody">${esc(text)}</span>` : '');
+      lines = PDR_COLOR_MODES.length + (text ? textLines(text, PROD_COL_MM) : 0);
+    } else {
+      const text = paperText(f.value);
+      const wide = WIDE_PROD.has(f.key);
+      html = `<span class="subBody">${cell(text)}</span>`;
+      lines = textLines(text, wide ? PROD_COL_MM * 2 : PROD_COL_MM);
+    }
+    return { key: f.key, no, label: f.label, html, lines, wide: WIDE_PROD.has(f.key) };
+  });
 }
 
-const productCost = (row, { scentSource }) => {
-  const facts = pdrTargetFacts(row, { scentSource });
-  const long = facts.filter((f) => f.key === 'cost' || f.key === 'note' || f.key === 'color');
-  return COST.product + long.reduce((sum, f) => sum + halfWrapCost(f.value), 0);
-};
+function productBlock(row, index, { categoryName, scentSource, num }) {
+  const sub = (p) => `<div class="sub${p.wide ? ' wide' : ''}">
+      <span class="subHead">${p.no ? `<span class="no">${esc(p.no)}</span>` : ''}${esc(p.label)}</span>${p.html}
+    </div>`;
+  return `<section class="briefBlock prodBlock">
+    <div class="briefLeft">
+      <h4>${esc(prodTitle(row, index, { categoryName, num }))}</h4>
+      <p class="briefText">${cell(pdrTargetSizeText(row))}</p>
+    </div>
+    <div class="briefRight prodRight">${prodSubs(row, { scentSource, num }).map(sub).join('')}</div>
+  </section>`;
+}
+const prodTitle = (row, index, { categoryName, num }) => `${num.item.targets ? `${num.item.targets} ` : ''}สินค้าที่ ${index + 1} — ${categoryName(row.categoryCode)}`;
+
+/* ความสูงกล่องสินค้า — ขวา: แถวของกริดสองคอลัมน์สูงเท่าชิ้นที่สูงกว่า · ชิ้น = ป้าย 7.8pt + บรรทัด + margin 1.2
+   ซ้าย: หัวกล่อง 8.6pt + ขนาด/จำนวน + margin · กล่อง: padding + เส้น + ปัดพิกเซล · ห่างกล่องถัดไป 2mm
+   ⚠️ ต้นทุนเดิม (ค่าคงที่ 66 วัดจากกล่อง 2.1–2.7.3 ห้าแถว) ใช้ไม่ได้แล้ว — จำนวนข้อต่างกันตามชนิด */
+function productCost(row, { scentSource, num, categoryName = (c) => c, index = 0 }) {
+  const subs = prodSubs(row, { scentSource, num });
+  const subMm = (p) => SUBHEAD_MM + p.lines * BODY_MM + 1.2;
+  let right = 0;
+  let pending = null;
+  for (const p of subs) {
+    if (p.wide) {
+      if (pending != null) { right += pending; pending = null; }
+      right += subMm(p);
+      continue;
+    }
+    if (pending == null) { pending = subMm(p); continue; }
+    right += Math.max(pending, subMm(p));
+    pending = null;
+  }
+  if (pending != null) right += pending;
+  const left = textLines(prodTitle(row, index, { categoryName, num }), PROD_LEFT_MM, { pt: 8.6 }) * H4_MM + 1.2
+    + textLines(pdrTargetSizeText(row), PROD_LEFT_MM) * BODY_MM + 1.6;
+  return Math.max(left, right) + BRIEF_CHROME_MM + 2;
+}
+
+// export ให้เทสต์ตรึงกับค่าที่วัดจริง — ตัวจองต่ำกว่าที่วาด = กล่องสินค้าถูก `overflow: hidden` ของแผ่นตัดทิ้งเงียบ ๆ
+export function pdrProductBlockMm(row = {}, { scentSource = 'briefs', categories = [], index = 0 } = {}) {
+  const categoryName = (code) => categoryLabel(code, categories) || code;
+  return productCost(row, { scentSource, num: pdrNumbering(scentSource), categoryName, index });
+}
 
 // ── 2.1 บรีฟกลิ่น — สองคอลัมน์เหมือนกระดาษ ───────────────────────────────
 //
@@ -391,7 +445,7 @@ const paperBrief = (brief = {}) => ({
   ...brief, ...Object.fromEntries(BRIEF_TEXT_KEYS.map((key) => [key, paperText(brief[key])])),
 });
 
-const briefTitle = (index, total) => (total > 1 ? `บรีฟกลิ่นที่ ${index + 1}` : 'กลิ่นที่ต้องการ / บรีฟกลิ่น');
+const briefTitle = (index, total) => (total > 1 ? `บรีฟกลิ่นที่ ${index + 1}` : 'บรีฟกลิ่น');
 
 /* ── กล่องบรีฟ = ชิ้นสองสาย (ซ้าย · ขวา) ──────────────────────────────────────────
    ซ้าย: บรีฟ (pre-wrap) → "หากต้องการให้ทำวิจัย ระบุ" · ขวา: 2.1.1 → 2.1.2 → 2.1.3 → 2.1.4
@@ -400,21 +454,26 @@ const briefTitle = (index, total) => (total > 1 ? `บรีฟกลิ่น�
    ขึ้นป้ายเดิม + "(ต่อ)" บนท่อนถัดไป · ท่อนต่อที่ซ้ายหมดแล้วเหลือแค่หัวกล่อง (ขวายังต่อ) — กล่องยังเป็นกล่องเดิม
    ⚠️ ความสูงคิดจากชิ้นชุดเดียวกับที่วาด (`briefPieceMm`) ⇒ ท่อนที่ตัดสินว่า "พอ" คือท่อนที่วาดแล้วพอจริง */
 
-// ⚠️ ป้าย + เลขข้อจากทะเบียน `PDR_BRIEF_LABELS` — 2.1.4 Performance ตามไฟล์ของ AE
-//    (มติผู้ใช้ 2026-09-11) · 2.1.5 Scentotype ถอดแล้ว (มติผู้ใช้ 2026-10-19)
-function briefFlow(brief = {}, index = 0, total = 1) {
-  const L = PDR_BRIEF_LABELS;
-  const paper = (key) => L[key].paper || L[key].label;
-  const sub = (no, label, text) => ({ kind: 'sub', no, label, text: text ?? '' });
+/* ⭐ ฟอร์มใหม่ (งวด 2 · 18/12/2026): ป้าย + เลขข้อจาก `PDR_BRIEF_ITEMS` / `pdrNumbering` ตัวเดียวกับจอ
+   ซ้าย: 3.3.1 แนวทางกลิ่น / บรีฟกลิ่น (pre-wrap) · 3.3.6 ทดสอบ / วิจัย · ขวา: 3.3.2 ช่วงกลิ่นที่ชอบ → 3.3.3 ไม่ชอบ →
+   3.3.4 แรงบันดาลใจ → 3.3.5 Performance (ติ๊กครบทุกตัวเลือก) · ชื่อเรียกกลิ่นอยู่บนหัวกล่อง */
+const BRIEF_ITEM_LABEL = Object.fromEntries(PDR_BRIEF_ITEMS.map((b) => [b.key, b.label]));
+const researchText = (mode, topic) => {
+  const label = PDR_RESEARCH_MODES.find((o) => o.value === mode)?.label || '';
+  const detail = pdrResearchOn(mode) || !mode ? String(topic ?? '').trim() : '';
+  return [label, detail].filter(Boolean).join(' — ');
+};
+function briefFlow(brief = {}, index = 0, total = 1, num = pdrNumbering('briefs')) {
+  const sub = (key, text, extra = {}) => ({ kind: 'sub', no: num.brief[key] || '', label: BRIEF_ITEM_LABEL[key], text: text ?? '', ...extra });
   return {
-    title: `2.1 ${briefTitle(index, total)}${brief.label ? ` — ${brief.label}` : ''}`,
+    title: `${num.item.briefs ? `${num.item.briefs} ` : ''}${briefTitle(index, total)}${brief.label ? ` — ${brief.label}` : ''}`,
     cont: false,
-    left: [{ kind: 'para', text: brief.brief ?? '' }, sub('', paper('researchTopic'), brief.researchTopic)],
+    left: [sub('brief', brief.brief, { pre: true }), sub('research', paperText(researchText(brief.researchMode, brief.researchTopic)))],
     right: [
-      sub(L.inspiration.no, paper('inspiration'), brief.inspiration),
-      sub(L.likedNotes.no, paper('likedNotes'), brief.likedNotes),
-      sub(L.dislikedNotes.no, paper('dislikedNotes'), brief.dislikedNotes),
-      { kind: 'opts', no: L.performance.no, label: L.performance.label,
+      sub('likedNotes', brief.likedNotes),
+      sub('dislikedNotes', brief.dislikedNotes),
+      sub('inspiration', brief.inspiration),
+      { kind: 'opts', no: num.brief.performance || '', label: BRIEF_ITEM_LABEL.performance,
         html: optionList(SCENT_PERFORMANCE, brief.performance), lines: SCENT_PERFORMANCE.length },
     ],
   };
@@ -426,7 +485,7 @@ function briefFlow(brief = {}, index = 0, total = 1) {
 const BRIEF_CHROME_MM = 3.2 + 0.4 + 1;
 const briefPieceMm = (p) => (p.kind === 'para'
   ? textLines(p.text, BRIEF_COL_MM, { preWrap: true }) * BODY_MM + 1.6
-  : SUBHEAD_MM + (p.kind === 'opts' ? p.lines : textLines(p.text, BRIEF_COL_MM)) * BODY_MM + 1.2);
+  : SUBHEAD_MM + (p.kind === 'opts' ? p.lines : textLines(p.text, BRIEF_COL_MM, { preWrap: !!p.pre })) * BODY_MM + 1.2);
 const briefHeadMm = (flow) => textLines(`${flow.title}${flow.cont ? ` ${CONTINUED.text}` : ''}`, BRIEF_COL_MM, { pt: 8.6 }) * H4_MM + 1.2;
 const sumMm = (pieces) => pieces.reduce((sum, p) => sum + briefPieceMm(p), 0);
 const briefSegmentMm = (flow) => Math.max(briefHeadMm(flow) + sumMm(flow.left), sumMm(flow.right)) + BRIEF_CHROME_MM;
@@ -435,7 +494,7 @@ const briefPieceHtml = (p) => {
   if (p.kind === 'para') return `<p class="briefText">${cell(p.text)}</p>`;
   const head = `<span class="subHead">${p.no ? `<span class="no">${esc(p.no)}</span>` : ''}${esc(p.label)}${
     p.cont ? ` ${esc(CONTINUED.text)}` : ''}</span>`;
-  return `<div class="sub">${head}${p.kind === 'opts' ? p.html : `<span class="subBody">${cell(p.text)}</span>`}</div>`;
+  return `<div class="sub">${head}${p.kind === 'opts' ? p.html : `<span class="subBody${p.pre ? ' pre' : ''}">${cell(p.text)}</span>`}</div>`;
 };
 const briefSegmentHtml = (flow) => `<section class="briefBlock${flow.cont ? ' cont' : ''}">
     <div class="briefLeft"><h4>${esc(flow.title)}${flow.cont ? ` ${esc(CONTINUED.text)}` : ''}</h4>${flow.left.map(briefPieceHtml).join('')}</div>
@@ -444,7 +503,7 @@ const briefSegmentHtml = (flow) => `<section class="briefBlock${flow.cont ? ' co
 const briefFlowItem = (base, flow) => ({ ...base, flow, html: briefSegmentHtml(flow), cost: briefSegmentMm(flow) });
 
 export function pdrBriefBlockMm(input = {}, index = 0, total = 1) {
-  return briefSegmentMm(briefFlow(paperBrief(input), index, total));
+  return briefSegmentMm(briefFlow(paperBrief(input), index, total, pdrNumbering('briefs')));
 }
 
 // ชิ้นข้อความที่ยาวเกินที่เหลือ — ตัดที่ขอบคำให้ได้บรรทัดเต็มที่ที่พอ (ตัวเลือก/ช่องว่างตัดไม่ได้)
@@ -453,7 +512,7 @@ function splitBriefPiece(p, roomMm) {
   const fixed = p.kind === 'para' ? 1.6 : SUBHEAD_MM + 1.2;
   const lines = Math.floor((roomMm - fixed) / BODY_MM);
   if (lines < MIN_SPLIT_LINES) return null;
-  const cut = takeLines(p.text, lines, BRIEF_COL_MM, { preWrap: p.kind === 'para' });
+  const cut = takeLines(p.text, lines, BRIEF_COL_MM, { preWrap: p.kind === 'para' || !!p.pre });
   return cut ? [{ ...p, text: cut[0] }, { ...p, text: cut[1], cont: true }] : null;
 }
 function fillColumn(pieces, roomMm) {
@@ -811,59 +870,144 @@ export function renderPdrDocument({
     }
     items.push({ type: 'row', section, heading, tr, cost });
   };
-  const pushSection = (key) => {
-    const section = PDR_SECTIONS.find((s) => s.key === key);
-    if (!section) return;
-    const heading = PAPER_HEADINGS[key] || { text: section.title, sub: '' };
-    items.push({ type: 'heading', section: key, html: headingHtml(heading), cost: COST.heading });
-    for (const group of pdrSectionGroups(section, request, context)) pushGroup(key, heading, group);
+  // แถวที่ค่ามาจากที่อื่น (ระบบคำนวณ · รวมหลายช่อง) — ข้อความเดียว · สั้นพอที่ไม่ต้องตัดข้ามแผ่น
+  const pushText = (section, heading, no, title, text) => {
+    const th = `${no ? `<span class="no">${esc(no)}</span>` : ''}${esc(title)}`;
+    const cost = Math.max(ROW_BASE_MM + labelLines(no, title) * BODY_MM, COST.row + extraLines(paperText(text)) * BODY_MM);
+    items.push({ type: 'row', section, heading, tr: `<tr><th>${th}</th><td>${cell(paperText(text))}</td></tr>`, cost });
   };
 
-  pushSection('request');
-  pushSection('customer');
-
-  items.push({ type: 'heading', section: 'spec', html: headingHtml(PAPER_HEADINGS.spec), cost: COST.heading });
-  const scentSource = requestPdrScentSource(request);
-  if (requestUsesScentBriefs(request)) {
-    // ⚠️ ใบที่ยังไม่มีบรีฟก็ต้องได้กล่อง 2.1 เปล่า — กระดาษที่พิมพ์ไปเขียนมือต่อได้
-    const list = (briefs.length ? briefs : [{}]).map(paperBrief);
-    for (const [index, brief] of list.entries()) {
-      // ⭐ กล่องที่ลงแผ่นเปล่าได้ = ก้อนเดียวตัดกลางไม่ได้ (ตามกระดาษ) · สูงกว่านั้น = ต่อข้ามแผ่นเป็นกล่องเดียวกัน
-      //    (`canSplit` · ดูหมายเหตุที่ briefFlow) — กล่องที่ลงแผ่นถัดไปได้ทั้งก้อนไม่ถูกตัดแค่เพราะแผ่นนี้เหลือที่น้อย
-      const item = briefFlowItem({ type: 'atom', section: 'spec', heading: PAPER_HEADINGS.spec }, briefFlow(brief, index, list.length));
-      // ⚠️ หักหัวข้อต่อแผ่นด้วย — กล่องที่ขึ้นแผ่นใหม่มี "2. ข้อกำหนดผลิตภัณฑ์ (ต่อ)" นำเสมอ (เกณฑ์เดียวกับ pushGroup)
-      items.push({ ...item, canSplit: item.cost > PAGE_REST_MM - COST.heading });
-    }
-  } else {
-    /* ⭐ ใบที่เลือกกลิ่นจากทะเบียน (พัฒนาสูตร NPD) — **บอกว่าไม่มีบรีฟ** ไม่ใช่เว้นไปเฉย ๆ
-       RD ที่คุ้นกับกระดาษพัฒนากลิ่นจะมองหากล่อง 2.1 · บรรทัดนี้บอกว่ากลิ่นไปอยู่ที่ไหน */
-    items.push({
-      type: 'atom', section: 'spec', heading: PAPER_HEADINGS.spec,
-      html: '<p class="noBrief">ไม่มีบรีฟกลิ่น — กลิ่นเลือกจากทะเบียนในข้อ 2.1 ของสินค้าแต่ละตัว</p>',
-      cost: COST.noBrief,
-    });
-  }
-  // ⭐ สินค้ารายตัว (ข้อ 2.1–2.7.3) — ต้องมาก่อนข้ออื่นของหมวดสเปก ตามเลขข้อบนกระดาษ
-  const targets = Array.isArray(request.targets) ? request.targets : [];
+  /* ── เนื้อกระดาษตามผังของชนิด PDR (ฟอร์มใหม่ งวด 2 · มติเจ้าของ 18/12/2026) ─────────────────────────────
+     ⭐ หมวด · ลำดับ · เลขข้อ · ป้าย มาจาก `pdrLayout` / `pdrNumbering` / `pdrItemLabel` ตัวเดียวกับฟอร์มและจอ
+     ⚠️ แถวส่วนใหญ่ยังเป็น "กลุ่มของช่องในทะเบียน" (`pushGroup`) ⇒ ได้กล่องติ๊ก · ช่องเขียนต่อ · ตัดข้ามแผ่นของเดิมครบ */
+  const scentSource = requestPdrScentSource(request) || 'briefs';
+  const formula = scentSource === 'registry';
+  const num = pdrNumbering(scentSource);
+  const F = Object.fromEntries(PDR_FIELDS.map((f) => [f.key, f]));
+  const L = (key) => pdrItemLabel(key, scentSource);
+  /* ⚠️ คำขยายของกระดาษเดิม (`hint` · เช่นโน้ตสีแดง Fragrance Oil ของ 1.11) ไม่พิมพ์ในฟอร์มใหม่ — ช่องติ๊กเขียนต่อเก็บไว้
+     (DemoGraphic "เพศ · อายุ …" เป็นส่วนหนึ่งของข้อ) */
+  const group = (key, fields, title = L(key)) => ({
+    no: num.item[key] || null, title,
+    fields: fields.map((f) => (f.type === 'tick' ? f : { ...f, hint: undefined })),
+  });
   const categoryName = (code) => categoryLabel(code, context.categories || []) || code;
-  if (!targets.length) {
-    items.push({
-      type: 'row', section: 'spec', heading: PAPER_HEADINGS.spec,
-      tr: `<tr><th>สินค้าที่ขอพัฒนา</th><td>${cell(null)}</td></tr>`,
-      cost: COST.row,
-    });
-  }
-  for (const [index, row] of targets.entries()) {
-    items.push({
-      type: 'atom', section: 'spec', heading: PAPER_HEADINGS.spec,
-      html: productBlock(row, index, { categoryName, scentSource }),
-      cost: productCost(row, { scentSource }),
-    });
-  }
-  const specSection = PDR_SECTIONS.find((s) => s.key === 'spec');
-  for (const group of pdrSectionGroups(specSection, request, context)) pushGroup('spec', PAPER_HEADINGS.spec, group);
 
-  pushSection('regulatory');
+  for (const g of pdrLayout(scentSource).filter((x) => x.key !== 'signers')) {
+    const heading = paperHeading(g, scentSource);
+    items.push({ type: 'heading', section: g.key, html: headingHtml(heading), cost: COST.heading });
+    const row = (key, fields, title) => pushGroup(g.key, heading, group(key, fields, title));
+    const text = (key, value, title = L(key)) => pushText(g.key, heading, num.item[key] || null, title, value);
+    switch (g.key) {
+      case 'ref': {
+        // ⭐ ระบบเติมทั้งหมด · ไม่มีเลขข้อ · วันที่ร้องขออยู่บนหัวใบ (`inHeader`)
+        pushGroup('ref', heading, { no: null, title: F.deal.docLabel || F.deal.label, fields: [F.deal] });
+        for (const key of ['requester', 'coordinator', 'department']) pushGroup('ref', heading, { no: null, title: F[key].label, fields: [F[key]] });
+        pushGroup('ref', heading, { no: null, title: 'ลูกค้า / บริษัท', fields: [F.customer] });
+        pushText('ref', heading, null, 'ผู้ติดต่อ', [context.contactName, context.contactPhone].filter(Boolean).join(' · '));
+        pushGroup('ref', heading, { no: null, title: F.customerAddress.label, fields: [F.customerAddress] });
+        pushText('ref', heading, null, F.scentCount.label, pdrFieldText(F.scentCount, request, context)
+          ? `${pdrFieldText(F.scentCount, request, context)}${formula ? ` (นับจากกลิ่นของรายการสินค้าในข้อ ${num.item.targets})` : ''}` : null);
+        break;
+      }
+      case 'job': {
+        // ประเภทงานตามชนิด — ค่าของฟอร์มเดิม (R&D Test · Cost Reduction) ติ๊กเป็นตัวเลือกท้ายให้เห็น ไม่หายจากกระดาษ
+        const raw = String(request.pdrRequestType ?? '').trim();
+        const options = pdrJobTypes(scentSource).map((o) => ({ value: o.value, label: o.label }));
+        if (raw && !options.some((o) => o.value === raw)) options.push({ value: raw, label: `${pdrJobTypeLabel(raw, scentSource)} (ฟอร์มเดิม)` });
+        row('requestType', [{ ...F.requestType, options }]);
+        if (formula) row('prevProductCode', [F.prevProductCode]);
+        row('sampleDue', [F.sampleDue]);
+        text('urgent', request.urgent ? `ด่วน${request.urgentReason ? ` — ${request.urgentReason}` : ''}` : 'ไม่ด่วน');
+        row('wantedAt', [F.wantedAt]);
+        row('sellFrom', [F.sellFrom]);
+        break;
+      }
+      case 'customer': {
+        row('customerBrand', [F.customerBrand]);
+        row('shipTo', [F.shipTo]);
+        row('customerKind', [F.customerKind]);
+        if (!formula) row('projectValue', [F.projectValue]);
+        row('moodTone', [F.moodTone]);
+        row('brandDirection', [F.brandDirection]);
+        row('target', [F.targetDemographic, F.targetPsychographic, F.targetPainpoint]);
+        row('archetypes', [F.archetypes]);
+        break;
+      }
+      case 'brief': {
+        if (formula) {
+          row('formulaBrief', [F.formulaBrief]);
+          row('performance', [F.performance]);
+          row('research', [F.researchMode, ...(pdrResearchOn(request.pdrResearchMode) ? [F.researchTopic] : [])]);
+          break;
+        }
+        row('productKinds', [F.productKinds]);
+        row('fragranceUse', [F.fragranceUse]);
+        // ⚠️ ใบที่ยังไม่มีบรีฟก็ต้องได้กล่องเปล่า — กระดาษที่พิมพ์ไปเขียนมือต่อได้
+        const list = (briefs.length ? briefs : [{}]).map(paperBrief);
+        for (const [index, brief] of list.entries()) {
+          // ⭐ กล่องที่ลงแผ่นเปล่าได้ = ก้อนเดียว · สูงกว่านั้น = ต่อข้ามแผ่นเป็นกล่องเดียวกัน (`canSplit`)
+          const item = briefFlowItem({ type: 'atom', section: 'brief', heading }, briefFlow(brief, index, list.length, num));
+          items.push({ ...item, canSplit: item.cost > PAGE_REST_MM - COST.heading });
+        }
+        row('brandSample', [F.brandSample]);
+        row('vp', [F.vpAttribute, F.vpBenefit, F.vpValue]);
+        break;
+      }
+      case 'spec': {
+        if (formula) row('productKinds', [F.productKinds]);
+        const targets = Array.isArray(request.targets) ? request.targets : [];
+        if (!targets.length) text('targets', null);
+        for (const [index, target] of targets.entries()) {
+          items.push({
+            type: 'atom', section: 'spec', heading,
+            html: productBlock(target, index, { categoryName, scentSource, num }),
+            cost: productCost(target, { scentSource, num, categoryName, index }),
+          });
+        }
+        break;
+      }
+      case 'pack': {
+        row('packagingForms', [F.packagingForms]);
+        row('packagingFormsOther', [F.packagingFormsOther]);
+        row('packagingArtwork', [{ ...F.packagingArtwork, options: PDR_ARTWORK }]);
+        break;
+      }
+      case 'doc': {
+        // เอกสารที่ได้อยู่แล้ว — ติ๊กไว้ทุกตัว (คำสัญญาของ R&D/QA ต่อทุกใบ ไม่ใช่ตัวเลือกของคนกรอก)
+        const auto = PDR_DOCS_AUTO[scentSource] || [];
+        const th = `<span class="no">${esc(num.item.docsAuto)}</span>${esc(L('docsAuto'))}`;
+        items.push({
+          type: 'row', section: 'doc', heading,
+          tr: `<tr><th>${th}</th><td><ul class="opts">${auto.map((d) => `<li class="on">${TICK_ON} ${esc(d)}</li>`).join('')}</ul></td></tr>`,
+          cost: Math.max(ROW_BASE_MM + labelLines(num.item.docsAuto, L('docsAuto')) * BODY_MM, COST.optionBase + COST.option * auto.length),
+        });
+        if (formula) {
+          text('allergen', 'ขอในใบพัฒนากลิ่น (PDR กลิ่น)');
+          const codes = [...new Set((request.targets || []).map((t) => t.categoryCode).filter(Boolean))];
+          text('fda', codes.map((code) => {
+            const st = fdaNoticeState(code, context.categories || []);
+            return `${st?.categoryLabel || code}: ${st ? st.label : 'ยังไม่รู้'}`;
+          }).join(' · ') || null);
+        } else {
+          row('allergen', [{ ...F.allergen, type: 'select', options: [{ value: true, label: 'ขอ Allergen' }, { value: false, label: 'ไม่ขอ' }] }]);
+        }
+        text('docTags', pdrFieldText(F.docTags, request, context));
+        row('specialRequirements', [F.specialRequirements]);
+        break;
+      }
+      default: break;
+    }
+  }
+  /* ⭐ ใบเก่า: ช่องที่ฟอร์มใหม่ไม่ถามแล้วแต่ใบมีค่า (ติ๊ก COA · 2.4–2.7 ทั้งใบ · บรรจุภัณฑ์ของ PDR กลิ่น ฯลฯ)
+     ⇒ หมวดท้าย "บันทึกไว้แบบฟอร์มเดิม" · ใบใหม่ไม่มีหมวดนี้ — ข้อมูลไม่หายจากกระดาษ */
+  const legacy = pdrLegacyRows(request, scentSource, context);
+  if (legacy.length) {
+    const heading = paperHeading({ key: 'legacy', title: 'บันทึกไว้แบบฟอร์มเดิม' }, scentSource);
+    items.push({ type: 'heading', section: 'legacy', html: headingHtml(heading), cost: COST.heading });
+    for (const [title, value] of legacy) pushText('legacy', heading, null, title, value);
+  }
+
   // ⚠️ ช่องลงนามกับบรรทัด Status เป็น **ก้อนเดียว** — แยกกันเมื่อไรมีโอกาสที่ Status
   // หลุดไปลอยอยู่หน้าใหม่ตัวเดียว ซึ่งอ่านแล้วไม่รู้ว่าเป็นสถานะของอะไร
   items.push({
@@ -964,6 +1108,7 @@ export function renderPdrDocument({
       .pdr .sub:last-child { margin-bottom: 0; }
       .pdr .subHead { display: block; color: var(--doc-navy); font-size: 7.8pt; font-weight: 600; overflow-wrap: anywhere; }
       .pdr .subBody { display: block; overflow-wrap: anywhere; }
+      .pdr .subBody.pre { white-space: pre-wrap; }
 
       /* 1.15 Archetype — สามคอลัมน์ · ตัวที่ติ๊กเต็มแถวพร้อมข้อความเขียนต่อ */
       .pdr .opts.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 3mm; }

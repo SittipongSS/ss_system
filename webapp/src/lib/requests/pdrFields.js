@@ -112,7 +112,8 @@ export function pdrCustomerOrigin(customer) {
 // 2.8 รูปแบบบรรจุภัณฑ์ — เลือกได้หลายอย่าง
 export const PDR_PACKAGING_FORMS = [
   { value: 'bottle', label: 'ขวด' },
-  { value: 'cap', label: 'ฝา' },
+  // ⭐ ฟอร์มใหม่ (ชีตเสนอ #47 · 18/12/2026) — "ฝา / หัวสเปรย์" · key เดิม ใบเก่าอ่านป้ายใหม่ได้ทันที
+  { value: 'cap', label: 'ฝา / หัวสเปรย์' },
   { value: 'box', label: 'กล่อง' },
   // ⭐ ทางออกที่ต้องมี (มติผู้ใช้ 2026-08-09) — บรรจุภัณฑ์นอกสามอย่างนี้มีจริง
   // (ถุงซิป · หลอดบีบ · ขวดสเปรย์) · ไม่มีทางออก = คนติ๊กตัวที่ใกล้เคียงที่สุด
@@ -606,7 +607,8 @@ export function pdrFieldText(field, request = {}, context = {}) {
   // ⭐ 1.7.1 — เปิดสวิตช์ "ส่งไปที่อยู่เดียวกับลูกค้า" = ไม่มีที่อยู่จัดส่งของตัวเอง
   // ⚠️ `true` เท่านั้น — NULL/false คือใช้ข้อความ (ใบเก่าทุกใบพิมพ์เหมือนเดิม · mig 0352)
   if (field.hideWhenOn && request[FIELD_COLUMN[field.hideWhenOn]] === true) {
-    return 'ที่อยู่เดียวกับลูกค้า (ข้อ 1.7)';
+    // ⚠️ ไม่อ้างเลขข้อ — เลขของฟอร์มเดิม (1.7) ไม่มีแล้ว · ที่อยู่ลูกค้าอยู่ในข้อมูลอ้างอิงของฟอร์มใหม่
+    return 'ที่อยู่เดียวกับลูกค้า (ตามที่อยู่ลูกค้าในข้อมูลอ้างอิง)';
   }
 
   // ⚠️ ช่องติ๊กหลายตัวมาเป็น array — ว่างคือ "ยังไม่ได้เลือก" ไม่ใช่ค่าที่แสดงเป็น []
@@ -781,6 +783,7 @@ export function pdrLayout(scentSource = 'briefs') {
     {
       key: 'job', title: 'ประเภทงาน + กำหนดการ',
       fields: ['requestType', ...(formula ? ['prevProductCode'] : []), 'sampleDue', 'wantedAt', 'sellFrom'],
+      items: ['requestType', ...(formula ? ['prevProductCode'] : []), 'sampleDue', 'urgent', 'wantedAt', 'sellFrom'],
     },
     {
       key: 'customer', title: 'ลูกค้า / แบรนด์',
@@ -791,28 +794,38 @@ export function pdrLayout(scentSource = 'briefs') {
         'moodTone', 'brandDirection', 'targetDemographic', 'targetPsychographic', 'targetPainpoint',
         'archetypes', 'archetypeNotes',
       ],
+      items: ['customerBrand', 'shipTo', 'customerKind', ...(formula ? [] : ['projectValue']),
+        'moodTone', 'brandDirection', 'target', 'archetypes'],
     },
     formula ? {
       key: 'brief', title: 'กลิ่น + บรีฟสูตร',
       note: 'กลิ่นเลือกจากทะเบียนรายสินค้าในหมวด "ข้อกำหนดผลิตภัณฑ์ / ราคา"',
       fields: ['formulaBrief', 'performance', 'researchMode', 'researchTopic'],
+      items: ['formulaBrief', 'performance', 'research'],
     } : {
       key: 'brief', title: 'บรีฟกลิ่น',
       // สินค้าที่จะใช้กลิ่น = 1.11 + "หัวน้ำหอมใช้กับ" ของฟอร์มเดิม (ชีตเสนอ #33) · ตัวอย่างแบรนด์ / VP ย้ายมาจาก 2.9 2.10
       fields: ['productKinds', 'fragranceUse', 'brandSample', 'vpAttribute', 'vpBenefit', 'vpValue'],
+      items: ['productKinds', 'fragranceUse', 'briefs', 'brandSample', 'vp'],
       extra: 'briefs',
     },
     {
       key: 'spec', title: 'ข้อกำหนดผลิตภัณฑ์ / ราคา',
       fields: formula ? ['productKinds'] : [],
+      items: [...(formula ? ['productKinds'] : []), 'targets'],
       extra: 'targets',
     },
     // บรรจุภัณฑ์เป็นเรื่องของสูตร (ชีตเสนอ #47–49) — PDR กลิ่นสนใจแค่กลิ่น
-    ...(formula ? [{ key: 'pack', title: 'บรรจุภัณฑ์', fields: ['packagingForms', 'packagingFormsOther', 'packagingArtwork'] }] : []),
+    ...(formula ? [{
+      key: 'pack', title: 'บรรจุภัณฑ์',
+      fields: ['packagingForms', 'packagingFormsOther', 'packagingArtwork'],
+      items: ['packagingForms', 'packagingFormsOther', 'packagingArtwork'],
+    }] : []),
     {
       key: 'doc', title: 'เอกสาร + ไฟล์',
       note: 'ไฟล์บรีฟ / ภาพประกอบ แนบที่แท็บ "กำหนดและไฟล์"',
       fields: [...(formula ? [] : ['allergen']), 'docTags', 'specialRequirements'],
+      items: ['docsAuto', 'allergen', ...(formula ? ['fda'] : []), 'docTags', 'specialRequirements'],
     },
     {
       key: 'signers', title: 'ผู้เซ็นบนเอกสาร', optional: true,
@@ -820,6 +833,99 @@ export function pdrLayout(scentSource = 'briefs') {
       fields: PDR_SECTIONS.find((s) => s.key === 'signers')?.fields.map((f) => f.key) || [],
     },
   ];
+}
+
+/* ── เลขข้อของฟอร์มใหม่ (งวด 2 · มติเจ้าของ 18/12/2026 "ตั้งเลขใหม่ ทั้งจอและกระดาษ") ──────────────────
+   ⭐ **ที่เดียวของเลขข้อ + ป้ายข้อ** — ฟอร์มกรอก · ราง · หน้ารายละเอียด · กระดาษ FM-RD-01 อ่านตัวนี้ ⇒ R&D กับฝ่ายขาย
+      อ้าง "ข้อ 3.3.2" แล้วชี้ช่องเดียวกันทุกจอ (บทเรียนเดิมของไฟล์: ต่างจอต่างเขียนแล้วเพี้ยน)
+   ⭐ เลขหมวดเรียงตามผังของชนิด PDR — ข้อมูลอ้างอิง (ระบบเติม) กับผู้เซ็นไม่มีเลข · PDR กลิ่นไม่มีหมวดบรรจุภัณฑ์
+      ⇒ เอกสาร + ไฟล์ เป็นหมวด 5 ของ PDR กลิ่น และหมวด 6 ของ PDR สูตร (เลขต่อเนื่องในใบเดียว ไม่เว้นช่องว่าง)
+   ⭐ `items` ของผัง = "ข้อ" ที่คนอ่านเห็น (บางข้อรวมหลายคอลัมน์: กลุ่มลูกค้าเป้าหมาย = 3 ช่อง · VP = 3 ช่อง ·
+      ทดสอบ/วิจัย = เลือก + รายละเอียด) ไม่ใช่รายการคอลัมน์ (`fields` ซึ่งใช้นับเกจ)
+   ⚠️ ข้อย่อยในบรีฟรายกลิ่นและในรายการสินค้ามีเลขชั้นที่สาม (3.3.1 · 4.1.2) — ลำดับตายตัวตามตารางข้างล่าง
+      ช่องที่บางแถวไม่ถาม (ความเข้มข้นของหมวดที่ไม่ใช่น้ำหอม) ยังถือเลขไว้ ⇒ เลขไม่เลื่อนตามสินค้า */
+const ITEM_LABELS = {
+  requestType: 'ประเภทงาน',
+  prevProductCode: 'อ้างอิงสูตร / FG เดิม',
+  sampleDue: 'วันที่คาดหวังส่งตัวอย่าง',
+  urgent: 'งานด่วน (ระบบคำนวณ)',
+  wantedAt: 'วันที่ต้องการสินค้า (ผลิตเสร็จ)',
+  sellFrom: 'กำหนดวางจำหน่าย',
+  customerBrand: 'ชื่อแบรนด์',
+  shipTo: 'ที่อยู่จัดส่งตัวอย่าง',
+  customerKind: 'ประเภทลูกค้า',
+  projectValue: 'มูลค่าโปรเจกต์ (ประมาณ บาท)',
+  moodTone: 'Mood & Tone ของแบรนด์',
+  brandDirection: 'ทิศทางของแบรนด์',
+  target: 'กลุ่มลูกค้าเป้าหมาย',
+  archetypes: 'Archetype ของแบรนด์',
+  fragranceUse: 'สินค้าอื่น ๆ ที่จะใช้กลิ่น (ไม่มีในหมวด)',
+  briefs: 'บรีฟรายกลิ่น',
+  brandSample: 'ตัวอย่างแบรนด์ / กลิ่นที่ชอบ',
+  vp: 'Value Proposition',
+  formulaBrief: 'บรีฟเนื้อสูตร / ความต้องการลูกค้า',
+  performance: 'Performance',
+  research: 'ทดสอบ / วิจัย',
+  targets: 'รายการสินค้า',
+  packagingForms: 'รูปแบบบรรจุภัณฑ์',
+  packagingFormsOther: 'รายละเอียดบรรจุภัณฑ์',
+  packagingArtwork: 'ภาพประกอบ',
+  docsAuto: 'เอกสารที่ได้อยู่แล้ว (ไม่ต้องติ๊ก)',
+  allergen: 'ขอ Allergen',
+  fda: 'จดแจ้ง อย. (ตามหมวดสินค้า)',
+  docTags: 'เอกสารอื่นที่ต้องการ',
+  specialRequirements: 'ข้อกำหนดเฉพาะอื่น ๆ',
+};
+// ป้ายที่ต่างกันตามชนิด — PDR กลิ่นเลือกหมวดเป็น "สินค้าที่จะใช้กลิ่น" · PDR สูตรเป็น "สินค้าที่ขอพัฒนา"
+const ITEM_LABELS_BY_KIND = {
+  briefs: { productKinds: 'สินค้าที่จะใช้กลิ่น', targets: 'ข้อกำหนดรายสินค้าที่จะใช้กลิ่น' },
+  registry: { productKinds: 'สินค้าที่ขอพัฒนา', targets: 'รายการสินค้า (1 รายการ = หมวด × กลิ่น)', allergen: 'Allergen' },
+};
+/* ข้อย่อยในกล่องบรีฟรายกลิ่น (ชื่อเรียกกลิ่นเป็นหัวกล่อง) */
+export const PDR_BRIEF_ITEMS = Object.freeze([
+  { key: 'brief', label: 'แนวทางกลิ่น / บรีฟกลิ่น' },
+  { key: 'likedNotes', label: 'ช่วงกลิ่นที่ชอบ' },
+  { key: 'dislikedNotes', label: 'กลิ่นที่ไม่ชอบ' },
+  { key: 'inspiration', label: 'แรงบันดาลใจ (Why แก่นของแบรนด์)' },
+  { key: 'performance', label: 'Performance' },
+  { key: 'research', label: 'ทดสอบ / วิจัย' },
+]);
+/* ข้อย่อยในรายการสินค้า — key ชุดเดียวกับ `pdrTargetScreenFacts` (pdrTargets.js) */
+export const PDR_TARGET_ITEMS = Object.freeze({
+  briefs: ['costF', 'price', 'moq', 'color', 'note'],
+  registry: ['scent', 'costF', 'costFB', 'price', 'retail', 'moq', 'texture', 'concentration', 'color', 'size', 'note'],
+});
+
+/** ป้ายของข้อ (ไม่มีเลข) — ชนิด PDR ก่อน แล้วถอยไปป้ายกลาง แล้วป้ายในทะเบียนช่อง */
+export function pdrItemLabel(key, scentSource = 'briefs') {
+  return ITEM_LABELS_BY_KIND[scentSource]?.[key] || ITEM_LABELS[key] || FIELD_BY_KEY[key]?.label || key;
+}
+
+/**
+ * เลขข้อทั้งใบของชนิด PDR — `{ group: { key: '1' }, item: { key: '1.1' }, brief: { key: '3.3.1' }, target: { key: '4.1.1' } }`
+ * ⚠️ คิดจากผังทุกครั้ง (ไม่มีตารางเลขพิมพ์มือ) — ย้าย/เพิ่มข้อในผังแล้วเลขทั้งจอและกระดาษเลื่อนตามพร้อมกัน
+ */
+export function pdrNumbering(scentSource = 'briefs') {
+  const out = { group: {}, item: {}, brief: {}, target: {} };
+  let n = 0;
+  for (const g of pdrLayout(scentSource)) {
+    if (!g.items) continue;
+    n += 1;
+    out.group[g.key] = String(n);
+    g.items.forEach((key, i) => { out.item[key] = `${n}.${i + 1}`; });
+  }
+  if (out.item.briefs) PDR_BRIEF_ITEMS.forEach((b, i) => { out.brief[b.key] = `${out.item.briefs}.${i + 1}`; });
+  if (out.item.targets) {
+    (PDR_TARGET_ITEMS[scentSource] || PDR_TARGET_ITEMS.briefs)
+      .forEach((key, i) => { out.target[key] = `${out.item.targets}.${i + 1}`; });
+  }
+  return out;
+}
+
+/** ชื่อหมวดพร้อมเลข ("3 บรีฟกลิ่น") — หมวดที่ไม่มีเลข (ข้อมูลอ้างอิง · ผู้เซ็น) คืนชื่อเปล่า */
+export function pdrGroupTitle(group, scentSource = 'briefs') {
+  const no = pdrNumbering(scentSource).group[group?.key];
+  return [no, group?.title].filter(Boolean).join(' ');
 }
 
 /** กลุ่มของผังเป็นทรง "หมวด" ที่ `pdrFormProgress` / `pdrSectionRows` รับ — `fields` เป็นออบเจกต์ช่องจริง */
@@ -840,7 +946,8 @@ export function pdrLegacyRows(request = {}, scentSource = 'briefs', context = {}
   const used = pdrLayoutKeys(scentSource);
   return PDR_FIELDS
     .filter((f) => f.column && !used.has(f.key) && f.type !== 'notes')
-    .map((f) => [f.no ? `${f.no} ${f.label}` : f.label, pdrFieldText(f, request, context)])
+    // ⚠️ เลขข้อของกระดาษเดิมพิมพ์เป็นวงเล็บท้าย — ไม่ให้ปนกับเลขข้อชุดใหม่ที่นำหน้าป้าย
+    .map((f) => [f.no ? `${f.label} (ข้อ ${f.no} ฟอร์มเดิม)` : f.label, pdrFieldText(f, request, context)])
     .filter(([, v]) => v != null && String(v).trim() !== '');
 }
 
@@ -861,7 +968,8 @@ export function pdrRailSections(values = {}, briefs = [], targets = [], { withBr
       base.total += briefs.length;
       base.filled += briefs.filter((b) => String(b?.brief || '').trim()).length;
     }
-    return { key: group.key, label: group.title, count: base };
+    // ⭐ ป้ายราง = เลขหมวด + ชื่อ (งวด 2) — ตัวเดียวกับหัวหมวดของฟอร์ม/หน้ารายละเอียด/กระดาษ
+    return { key: group.key, label: pdrGroupTitle(group, source), count: base };
   });
 }
 

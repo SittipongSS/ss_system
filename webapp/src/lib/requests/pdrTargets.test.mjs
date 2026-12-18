@@ -51,9 +51,10 @@ test('⚠️ ปิดสวิตช์แล้วค่าที่เคย�
   assert.equal(targets[0].fPricePerKg, null);
 });
 
-test('หมวดต้องอยู่ในข้อ 1.11 — เอาหมวดออกจาก 1.11 แล้วแถวที่ค้างต้องถูกทัก', () => {
+// ⭐ ฟอร์มใหม่ (งวด 2): หมวดของใบ = "สินค้าที่จะใช้กลิ่น" (PDR กลิ่น) / "สินค้าที่ขอพัฒนา" (PDR สูตร) — ข้อความไม่อ้างเลขข้อเดิม
+test('หมวดต้องอยู่ในหมวดสินค้าที่ใบเลือกไว้ — เอาหมวดออกแล้วแถวที่ค้างต้องถูกทัก', () => {
   const rows = [{ categoryCode: '02-999', fOn: true, fPricePerKg: '10' }];
-  assert.match(normalizePdrTargets(rows, { categoryCodes: ['02-010'] }).error, /ข้อ 1\.11/);
+  assert.match(normalizePdrTargets(rows, { categoryCodes: ['02-010'] }).error, /ไม่ได้อยู่ในหมวดสินค้าที่เลือกไว้/);
   // ไม่ส่งรายการหมวดมา = ไม่ตรวจ (ใบเก่าที่ 1.11 ยังว่าง)
   assert.equal(normalizePdrTargets(rows).error, null);
   assert.equal(normalizePdrTargets(rows, { categoryCodes: ['02-999'] }).error, null);

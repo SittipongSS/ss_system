@@ -4,7 +4,7 @@
 // เอกสารตัวนี้ในเทสต์เลย มีแต่เทสต์ของทะเบียนช่อง (pdrFields.test.mjs)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PDR_PAGE_BUDGET_MM, pdrBriefBlockMm, pdrSignaturesMm, renderPdrDocument } from './pdrDocument.js';
+import { PDR_PAGE_BUDGET_MM, pdrBriefBlockMm, pdrProductBlockMm, pdrSignaturesMm, renderPdrDocument } from './pdrDocument.js';
 import { PDR_FIELDS, PDR_SIGNER_FIELDS } from './pdrFields.js';
 import { COMPANY_PROFILE_FALLBACK } from '@/lib/companyProfile';
 import { buildStandardPreviewHTML } from '@/lib/documents/standardPreview';
@@ -171,7 +171,8 @@ test('บรีฟยิ่งมาก หน้ายิ่งเพิ่ม 
 test('หัวข้อที่ข้ามหน้าพิมพ์ซ้ำพร้อม (ต่อ)', () => {
   const html = render({ briefs: Array.from({ length: 4 }, () => BRIEF) });
   // ⭐ ป้าย "ต่อ" ทั้งสองภาษาแบบใบเสนอราคา/FM-SA-04 (มติ 23/09) — "(ต่อ)" ต่อคำไทย · "(cont.)" ต่อคำอังกฤษ
-  assert.match(html, /<h3>2\. ข้อกำหนดผลิตภัณฑ์ \(ต่อ\) <span>\/ PRODUCT SPECIFICATIONS \(cont\.\)<\/span><\/h3>/);
+  // ⭐ ฟอร์มใหม่ (งวด 2): บรีฟอยู่หมวด 3 ของ PDR กลิ่น
+  assert.match(html, /<h3>3\. บรีฟกลิ่น \(ต่อ\) <span>\/ FRAGRANCE BRIEF \(cont\.\)<\/span><\/h3>/);
   // ทุกแผ่นต้องมีหัวข้ออย่างน้อยหนึ่งอัน — แผ่นที่ไม่มีเลยคือแผ่นที่อ่านไม่รู้เรื่อง
   for (const sheet of html.split('class="sheet explicit-page"').slice(1)) {
     assert.match(sheet, /<h3[ >]/, 'มีแผ่นที่ไม่มีหัวข้อเลย');
@@ -195,8 +196,8 @@ test('หัวใบมีแค่ เลขที่เอกสาร → �
   assert.match(html, /<dt>วันที่<\/dt><dd>2026-07-20<\/dd>/);
   assert.equal(html.includes('<dt>โครงการ</dt>'), false, 'โครงการยังอยู่บนหัวใบ');
   assert.equal(html.includes('<dt>ลูกค้า</dt>'), false, 'ลูกค้ายังอยู่บนหัวใบ');
-  // ชื่อลูกค้าต้องยังอยู่บนกระดาษ — แค่ย้ายที่ ไม่ใช่หายไป
-  assert.match(html, /<th><span class="no">1\.3<\/span>ชื่อบริษัท<\/th>/);
+  // ชื่อลูกค้าต้องยังอยู่บนกระดาษ — แค่ย้ายที่ ไม่ใช่หายไป (ฟอร์มใหม่: หมวดข้อมูลอ้างอิง)
+  assert.match(html, /<th>ลูกค้า \/ บริษัท<\/th><td>ลูกค้า ก<\/td>/);
 });
 
 // ⭐ เอกสารของบริษัทเรียกดีลว่า "โครงการ" (QT/SO/ET/ไทม์ไลน์) ส่วนบนจอเป็น "ดีล"
@@ -205,8 +206,9 @@ test('โครงการอยู่ในเนื้อหา เหนื�
   const html = render({ request: HEADER_CTX });
   assert.match(html, /<th>โครงการ<\/th><td>น้ำหอมปรับอากาศ 2026<\/td>/);
   assert.equal(html.includes('<th>ดีล</th>'), false, 'เอกสารยังใช้คำว่า "ดีล"');
-  // ⚠️ นำหน้าข้อ 1.1 — "งานนี้คืองานไหน" ต้องรู้ก่อนรายละเอียดผู้ติดต่อ
-  assert.ok(html.indexOf('<th>โครงการ</th>') < html.indexOf('ชื่อผู้ติดต่อ'));
+  // ⚠️ แถวแรกของข้อมูลอ้างอิง — "งานนี้คืองานไหน" ต้องรู้ก่อนผู้ติดต่อและก่อนข้อ 1.1
+  assert.ok(html.indexOf('<th>โครงการ</th>') < html.indexOf('<th>ผู้ติดต่อ</th>'));
+  assert.ok(html.indexOf('<th>โครงการ</th>') < html.indexOf('<span class="no">1.1</span>'));
   // ⚠️ ป้ายในทะเบียนต้องยังเป็น "ดีล" — จอกับฟอร์มอ่านป้ายชุดนั้น
   assert.equal(PDR_FIELDS.find((f) => f.key === 'deal').label, 'ดีล');
 });
@@ -221,9 +223,12 @@ test('วันที่ร้องขอขึ้นหัวใบแล้�
 
 // ⭐ กระดาษมีช่องติ๊กครบทุกตัวเลือก — พิมพ์เฉพาะตัวที่เลือกจะอ่านไม่ออกว่ามีอะไรให้เลือกอีก
 test('ตัวเลือกพิมพ์ครบทุกตัวพร้อมช่องติ๊ก ตัวที่เลือกติ๊กเข้ม', () => {
-  const html = render({ request: { docNo: 'SB-1', status: 'pending', pdrTexture: 'premium' } });
+  // ⭐ ฟอร์มใหม่: ลักษณะเนื้ออยู่ในรายการสินค้าของ PDR สูตร
+  const html = render({ request: { ...NPD, targets: [{ ...TARGET, texture: 'premium' }] } });
   assert.match(html, /<li class="on">☑ PREMIUM<\/li>/);
   assert.match(html, /<li>☐ STANDARD<\/li>/);
+  // ประเภทงานตามชนิด PDR ครบทุกตัวเลือก
+  for (const label of ['Standard (ใช้สูตรที่มี)', 'NPD พัฒนาใหม่', 'แก้จากสูตรเดิม']) assert.ok(html.includes(`☐ ${label}`), `ขาด ${label}`);
   // 2.1.4 ของบรีฟก็ต้องครบทั้งชุดเหมือนกัน
   const withBrief = render({ briefs: [BRIEF] });
   for (const label of ['กลิ่นติดทน', 'กลิ่นฟุ้งกระจาย', 'กลิ่นค้างอากาศ', 'Impact แรก']) {
@@ -231,31 +236,42 @@ test('ตัวเลือกพิมพ์ครบทุกตัวพร�
   }
 });
 
-// ⭐ เลขข้อคือสิ่งที่ RD ใช้อ้างกันทางโทรศัพท์ ("ข้อ 2.8 ลูกค้ายังไม่ตอบ")
+// ⭐ เลขข้อคือสิ่งที่ RD ใช้อ้างกันทางโทรศัพท์ ("ข้อ 3.3.2 ลูกค้ายังไม่ตอบ")
+// ⭐ ฟอร์มใหม่ งวด 2 (มติเจ้าของ 18/12/2026 "ตั้งเลขใหม่ ทั้งจอและกระดาษ") — เลขจาก `pdrNumbering` ชุดเดียวกับจอ
 test('เลขข้อบนกระดาษพิมพ์นำหน้าป้าย และไม่หลุดไปอยู่บนจอ', () => {
-  // ⚠️ ข้อ 2.1–2.7 อยู่ในกล่องสินค้า (mig 0352) — ใบที่ไม่มีสินค้าไม่มีเลขพวกนั้นให้พิมพ์
-  const html = render({
+  const scent = render({
     request: { kind: 'scent_dev', docNo: 'SB-1', status: 'pending', targets: [{ categoryCode: '01-006' }] },
+    briefs: [BRIEF],
   });
-  for (const no of ['1.1', '1.7', '1.7.1', '1.10', '1.14', '1.15', '2.1', '2.2', '2.7.3', '2.8', '2.9', '2.10']) {
-    assert.match(html, new RegExp(`<span class="no">${no.replaceAll('.', '\\.')}</span>`), `ขาดเลขข้อ ${no}`);
+  // บรีฟรายกลิ่น (3.3) กับสินค้า (4.1) เลขอยู่บนหัวกล่อง
+  assert.match(scent, /<h4>3\.3 บรีฟกลิ่น/);
+  assert.match(scent, /<h4>4\.1 สินค้าที่ 1 — /);
+  for (const no of ['1.1', '1.5', '2.1', '2.8', '3.1', '3.3.1', '3.3.6', '3.5', '4.1.1', '4.1.5', '5.1', '5.4']) {
+    assert.match(scent, new RegExp(`<span class="no">${no.replaceAll('.', '\\.')}</span>`), `PDR กลิ่นขาดเลขข้อ ${no}`);
   }
+  const formula = render({ request: NPD });
+  for (const no of ['1.1', '1.6', '3.1', '3.3', '4.1', '4.2.1', '4.2.11', '5.1', '5.3', '6.1', '6.5']) {
+    assert.match(formula, new RegExp(`<span class="no">${no.replaceAll('.', '\\.')}</span>`), `PDR สูตรขาดเลขข้อ ${no}`);
+  }
+  // เลขของกระดาษเดิมต้องไม่เหลือ (2.10 · 1.15 ไม่มีในผังใหม่)
+  for (const old of ['2.10', '1.15', '2.7.3']) assert.equal(scent.includes(`<span class="no">${old}</span>`), false, `ยังมีเลขเดิม ${old}`);
   // ป้ายในทะเบียนต้องยังไม่มีเลขปน — จอกับฟอร์มอ่านป้ายชุดเดียวกันนี้
   assert.equal(PDR_FIELDS.some((f) => /^\d/.test(f.label)), false);
 });
 
-// กระดาษรวมหลายช่องไว้ในข้อเดียว (1.10 · 2.8 · 2.9) — พิมพ์แยกแถวแล้วเลขข้อจะนับไม่ตรง
+// กระดาษรวมหลายช่องไว้ในข้อเดียว (กลุ่มลูกค้าเป้าหมาย · VP · ทดสอบ/วิจัย) — พิมพ์แยกแถวแล้วเลขข้อจะนับไม่ตรง
 test('ข้อที่กระดาษรวมไว้กล่องเดียว พิมพ์เป็นแถวเดียว', () => {
-  const html = render();
+  const cellOf = (html, no) => new RegExp(`<span class="no">${no.replace('.', '\\.')}</span>[^<]*</th><td>(.*?)</td></tr>`, 's').exec(html)?.[1] || '';
+  const scent = render();
   for (const [no, inside] of [
-    ['1.10', ['DemoGraphic', 'PsychoGraphic', 'Painpoint']],
-    ['2.8', ['ขวด', 'มีภาพประกอบ']],
-    ['2.9', ['Attribute', 'Benefit', 'Value']],
-  ]) {
-    const row = new RegExp(`<span class="no">${no.replace('.', '\\.')}</span>[^<]*</th><td>(.*?)</td></tr>`, 's');
-    const cellHtml = row.exec(html)?.[1] || '';
-    for (const text of inside) assert.ok(cellHtml.includes(text), `ข้อ ${no} ขาด "${text}"`);
-  }
+    ['2.7', ['DemoGraphic', 'PsychoGraphic', 'Painpoint']],
+    ['3.5', ['Attribute', 'Benefit', 'Value']],
+  ]) for (const text of inside) assert.ok(cellOf(scent, no).includes(text), `PDR กลิ่นข้อ ${no} ขาด "${text}"`);
+  const formula = render({ request: { ...NPD, pdrResearchMode: 'external', pdrResearchTopic: 'panel test' } });
+  for (const [no, inside] of [
+    ['3.3', ['Internal test', 'External test', 'panel test']],
+    ['5.1', ['ขวด', 'ฝา / หัวสเปรย์', 'อื่น ๆ']],
+  ]) for (const text of inside) assert.ok(cellOf(formula, no).includes(text), `PDR สูตรข้อ ${no} ขาด "${text}"`);
 });
 
 // ── แบบฟอร์มรอบใหม่ (มติผู้ใช้ 2026-09-11 · mig 0352) ─────────────────────────
@@ -271,52 +287,60 @@ const NPD = {
   pdrContext: { scentCount: 2, customerAddress: '99/1 ถ.รัชดาภิเษก กรุงเทพฯ 10400' },
 };
 
-/* ⭐ หัวข้อแบบใบเสนอราคา/FM-SA-04 (มติผู้ใช้ 2026-09-23 "ใช้ 04 / QT เป็นต้นแบบ") — "ไทย <span>/ ENGLISH</span>"
-   คำไทย = ชื่อหมวดในทะเบียน (ตัวเดียวกับฟอร์ม/จอสรุป) · คำอังกฤษ = หัวข้อของกระดาษ FM-RD-01 เดิม · เลขหมวดคงเดิม
-   (หมวด 1 ชื่อ "ข้อมูลลูกค้า/แบรนด์" ตามมติ 2026-09-11 — ยังเป็นคำเดิม แค่ย้ายมานำหน้า) */
-test('⭐ หัวข้อสองภาษาแบบ 04/QT: คำไทยจากทะเบียนนำ · อังกฤษของกระดาษเดิมเป็นภาษารอง · เลขหมวดคงเดิม', () => {
-  const html = render();
+/* ⭐ หัวข้อแบบใบเสนอราคา/FM-SA-04 (มติผู้ใช้ 2026-09-23) — "ไทย <span>/ ENGLISH</span>"
+   ⭐ ฟอร์มใหม่ งวด 2 (มติเจ้าของ 18/12/2026): คำไทย = เลขหมวด + ชื่อหมวดของผัง (`pdrLayout` ตัวเดียวกับจอ) ·
+   ข้อมูลอ้างอิงไม่มีเลข · PDR สูตรมีหมวดบรรจุภัณฑ์ ⇒ เอกสาร + ไฟล์ เป็นหมวด 6 */
+test('⭐ หัวข้อสองภาษาแบบ 04/QT: เลขหมวด + ชื่อหมวดของผังใหม่นำ · อังกฤษเป็นภาษารอง', () => {
+  const scent = render();
   for (const heading of [
-    'ข้อมูลคำขอ <span>/ REQUEST INFORMATION</span>',
-    '1. ข้อมูลลูกค้า/แบรนด์ <span>/ CUSTOMER / BRAND INFORMATION</span>',
-    '2. ข้อกำหนดผลิตภัณฑ์ <span>/ PRODUCT SPECIFICATIONS</span>',
-    'ข้อกำหนดด้านเอกสารและกฎระเบียบ <span>/ REGULATORY &amp; COMPLIANCE REQUIREMENTS</span>',
-  ]) assert.ok(html.includes(`<h3>${heading}</h3>`), `ไม่มีหัวข้อ ${heading}`);
+    'ข้อมูลอ้างอิง <span>/ REFERENCE</span>',
+    '1. ประเภทงาน + กำหนดการ <span>/ JOB TYPE &amp; SCHEDULE</span>',
+    '2. ลูกค้า / แบรนด์ <span>/ CUSTOMER / BRAND INFORMATION</span>',
+    '3. บรีฟกลิ่น <span>/ FRAGRANCE BRIEF</span>',
+    '4. ข้อกำหนดผลิตภัณฑ์ / ราคา <span>/ PRODUCT SPECIFICATIONS &amp; PRICING</span>',
+    '5. เอกสาร + ไฟล์ <span>/ DOCUMENTS &amp; REGULATORY</span>',
+  ]) assert.ok(scent.includes(`<h3>${heading}</h3>`), `PDR กลิ่นไม่มีหัวข้อ ${heading}`);
+  assert.equal(scent.includes('บรรจุภัณฑ์ <span>'), false, 'PDR กลิ่นต้องไม่มีหมวดบรรจุภัณฑ์');
+  const formula = render({ request: NPD });
+  for (const heading of [
+    '3. กลิ่น + บรีฟสูตร <span>/ FRAGRANCE &amp; FORMULA BRIEF</span>',
+    '5. บรรจุภัณฑ์ <span>/ PACKAGING</span>',
+    '6. เอกสาร + ไฟล์ <span>/ DOCUMENTS &amp; REGULATORY</span>',
+  ]) assert.ok(formula.includes(`<h3>${heading}</h3>`), `PDR สูตรไม่มีหัวข้อ ${heading}`);
   // หัวช่องลงนาม = คำเดียวกับ FM-SA-04 (พจนานุกรมของใบเสนอราคา)
-  assert.match(html, /<h3 class="signHeading">การตรวจสอบและอนุมัติ <span>\/ FINAL REVIEW &amp; APPROVAL<\/span><\/h3>/);
-  // หัวข้ออังกฤษล้วนแบบเดิมต้องไม่เหลือ (ไม่งั้นกระดาษมีสองแบบหัวข้อปนกัน)
-  assert.equal(/<h3>(Request Information|2\. Product Specifications|Final Review)/.test(html), false);
+  assert.match(scent, /<h3 class="signHeading">การตรวจสอบและอนุมัติ <span>\/ FINAL REVIEW &amp; APPROVAL<\/span><\/h3>/);
+  // หัวข้อของกระดาษเดิมต้องไม่เหลือ
+  assert.equal(/<h3>(ข้อมูลคำขอ|1\. ข้อมูลลูกค้า\/แบรนด์|2\. ข้อกำหนดผลิตภัณฑ์ <|ข้อกำหนดด้านเอกสาร)/.test(scent), false);
 });
 
-test('⭐ พัฒนาสูตร NPD: ไม่มีกล่องบรีฟ · บอกว่ากลิ่นไปอยู่ไหน · กล่องสินค้าพิมพ์กลิ่นจากทะเบียน', () => {
-  const html = render({ request: NPD, briefs: [BRIEF] });
+test('⭐ พัฒนาสูตร NPD: ไม่มีกล่องบรีฟ · หมวดกลิ่น + บรีฟสูตร · กล่องสินค้าพิมพ์กลิ่นจากทะเบียน', () => {
+  const html = render({ request: { ...NPD, pdrFormulaBrief: 'เนื้อเจลใส' }, briefs: [BRIEF] });
   // บรีฟที่หลุดมาต้องไม่ถูกพิมพ์ — ตัวตัดสินคือทะเบียนหัวข้อ ไม่ใช่จำนวนก้อน
   assert.equal(html.includes('บรีฟกลิ่นที่'), false);
-  assert.equal(html.includes('กลิ่นที่ต้องการ / บรีฟกลิ่น'), false);
-  assert.match(html, /ไม่มีบรีฟกลิ่น — กลิ่นเลือกจากทะเบียนในข้อ 2\.1/);
-  assert.match(html, /<h4>สินค้าที่ 1 — /);
-  assert.match(html, /<h4>สินค้าที่ 2 — /);
+  assert.equal(html.includes('<section class="briefBlock">'), false);
+  assert.match(html, /<span class="no">3\.1<\/span>บรีฟเนื้อสูตร \/ ความต้องการลูกค้า<\/th><td>เนื้อเจลใส/);
+  assert.match(html, /<h4>4\.2 สินค้าที่ 1 — /);
+  assert.match(html, /<h4>4\.2 สินค้าที่ 2 — /);
   // PF · ชื่อ · วันที่ผลิต (มติเจ้าของ 13/11) — แถวทดสอบไม่มีวันผลิต = ขีด
   assert.match(html, /กลิ่น \(จากทะเบียน\)<\/span>\s*<span class="subBody">PF9120101 · Lumière Signature · —/);
   assert.match(html, /100 ml · 500 ชิ้น/);
   assert.match(html, /1,000 ชิ้น/, 'MOQ ต้องคั่นหลักพัน');
-  // 2.5 พิมพ์ครบทุกตัวเลือกพร้อมช่องติ๊ก
+  // ลักษณะเนื้อพิมพ์ครบทุกตัวเลือกพร้อมช่องติ๊ก
   assert.match(html, /<li class="on">☑ STANDARD<\/li><li>☐ PREMIUM<\/li>/);
-  // 1.12 บอกว่านับจากไหน
-  assert.match(html, /นับจากกลิ่นของสินค้าในข้อ 2/);
+  // จำนวนกลิ่นบอกว่านับจากไหน (เลขข้อของผังใหม่)
+  assert.match(html, /นับจากกลิ่นของรายการสินค้าในข้อ 4\.2/);
 });
 
-test('พัฒนากลิ่น: กล่องสินค้าพิมพ์ 2.1 ว่า "ตามบรีฟ" · บรีฟพิมพ์ 2.1.4 Performance', () => {
+test('พัฒนากลิ่น: กล่องสินค้าไม่มีช่องกลิ่น (กลิ่นมาจากบรีฟ) · บรีฟพิมพ์ 3.3.5 Performance', () => {
   const html = render({
     request: { kind: 'scent_dev', docNo: 'SB-1', status: 'pending', targets: [{ ...TARGET, scentId: null }] },
     briefs: [BRIEF],
   });
-  assert.match(html, /ตามบรีฟกลิ่นข้อ 2\.1 ด้านบน/);
-  assert.equal(html.includes('ไม่มีบรีฟกลิ่น'), false);
-  assert.ok(html.indexOf('<span class="no">2.1.4</span>Performance') > 0);
+  assert.equal(html.includes('กลิ่น (จากทะเบียน)'), false);
+  assert.match(html, /<h4>4\.1 สินค้าที่ 1 — /);
+  assert.ok(html.indexOf('<span class="no">3.3.5</span>Performance') > 0);
 });
 
-// ⛔ 2.1.5 Scentotype ถอดแล้ว (มติผู้ใช้ 2026-10-19) — บรีฟเก่าที่เคยติ๊กไว้ยังมีค่าในฐาน แต่กระดาษต้องไม่พิมพ์
 test('⛔ ไม่พิมพ์ข้อ 2.1.5 Scentotype — แม้บรีฟเก่ามีค่าค้างในฐาน', () => {
   const html = render({
     request: { kind: 'scent_dev', docNo: 'SB-1', status: 'pending' },
@@ -325,10 +349,10 @@ test('⛔ ไม่พิมพ์ข้อ 2.1.5 Scentotype — แม้บร
   assert.equal(/2\.1\.5|Scentotype|CHEERER|โน้ตเก่าในฐาน/.test(html), false);
 });
 
-test('1.7 ที่อยู่ลูกค้าจากทะเบียน · 1.7.1 เปิดสวิตช์ = "ที่อยู่เดียวกับลูกค้า" · สวิตช์ไม่มีแถวของตัวเอง', () => {
+test('ที่อยู่ลูกค้าจากทะเบียน · ที่อยู่จัดส่งเปิดสวิตช์ = "ที่อยู่เดียวกับลูกค้า" · สวิตช์ไม่มีแถวของตัวเอง', () => {
   const same = render({ request: { ...NPD, pdrShipToSameAsCustomer: true, pdrShipTo: 'ค้างจากเดิม' } });
   assert.match(same, /ที่อยู่ลูกค้า<\/th><td>99\/1 ถ\.รัชดาภิเษก/);
-  assert.match(same, /ที่อยู่จัดส่งตัวอย่าง<\/th><td>ที่อยู่เดียวกับลูกค้า \(ข้อ 1\.7\)/);
+  assert.match(same, /ที่อยู่จัดส่งตัวอย่าง<\/th><td>ที่อยู่เดียวกับลูกค้า \(ตามที่อยู่ลูกค้าในข้อมูลอ้างอิง\)/);
   assert.equal(same.includes('ส่งตัวอย่างไปที่อยู่เดียวกับลูกค้า</th>'), false, 'สวิตช์ต้องไม่มีแถวบนกระดาษ');
   // ⚠️ ใบเก่า (สวิตช์ NULL) พิมพ์ข้อความเดิมตามเดิม — ไม่ต้อง backfill
   const old = render({ request: { ...NPD, pdrShipTo: 'โกดังบางนา' } });
@@ -348,7 +372,7 @@ test('1.15 Archetype: พิมพ์ครบ 12 ตัว · ตัวที�
 
 test('ใบที่ยังไม่มีสินค้า = แถว N/A ไม่ใช่หายไปทั้งข้อ', () => {
   const html = render({ request: { ...NPD, targets: [] } });
-  assert.match(html, /<th>สินค้าที่ขอพัฒนา<\/th><td><span class="na">N\/A<\/span>/);
+  assert.match(html, /<th><span class="no">4\.2<\/span>รายการสินค้า \(1 รายการ = หมวด × กลิ่น\)<\/th><td><span class="na">N\/A<\/span>/);
 });
 
 // ⚠️ สินค้ามากต้องดันหน้าเพิ่ม ไม่ใช่ยัดลงแผ่นเดิมจน `overflow: hidden` กินทิ้ง
@@ -560,19 +584,39 @@ const numbered = (n) => Array.from({ length: n }, (_, i) => `- บรรทั�
 
 /* ความสูงกล่องบรีฟที่วัดจริง (headless Chrome · zoom 1 · จอ = สื่อพิมพ์) — ตัวจองต้อง ≥ ทุกกรณี
    (จองต่ำ = กล่องล้นแผ่นแล้วถูกตัดเงียบ ๆ)
-   ⭐ วัดใหม่ 2026-10-19 หลังถอด 2.1.5 Scentotype (กล่องเตี้ยลง ~30mm) · วิธีวัดเดิมให้ผลตรงรอบ 2026-09-23 ±0.1mm
-   (89.91 · 133.45 · 167.68 · 192.61 · 163.27) ⇒ ตัวเลขชุดนี้เทียบกันได้ */
-test('🔴 ต้นทุนกล่องบรีฟ ≥ ความสูงที่วัดจริง (สั้น · ไทยยาว · ขึ้นบรรทัดถี่ · คอลัมน์ขวายาว · ชื่อบรีฟยาว)', () => {
+   ⭐ วัดใหม่ 2026-12-18 (ฟอร์มใหม่ งวด 2) — บรีฟเป็นข้อย่อยมีป้าย "3.3.1 แนวทางกลิ่น / บรีฟกลิ่น" + ข้อ 3.3.6 ทดสอบ/วิจัย
+   ฝั่งซ้าย ⇒ กล่องสูงขึ้นจากรอบ 2026-10-19 (59.72 · 133.45 · 167.68 · 162.42 · 59.72) */
+test('🔴 ต้นทุนกล่องบรีฟ ≥ ความสูงที่วัดจริง (สั้น · ไทยยาว · ขึ้นบรรทัดถี่ · คอลัมน์ขวายาว · ชื่อบรีฟยาว · ทดสอบ/วิจัยยาว)', () => {
   const MEASURED = [
-    [{ brief: 'กลิ่นเปิดสดชื่นแนวส้ม', inspiration: 'เช้าวันหยุด', performance: ['lasting'] }, 59.72],
-    [{ brief: fillTo(THAI_RUN, 1500), inspiration: fillTo(THAI_RUN, 400) }, 133.45],
-    [{ brief: numbered(30) }, 167.68],
-    [{ brief: 'สั้น', inspiration: fillTo(LATIN_RUN, 900), likedNotes: fillTo(THAI_RUN, 600) }, 162.42],
-    [{ label: fillTo(THAI_RUN, 120) }, 59.72],
+    [{ brief: 'กลิ่นเปิดสดชื่นแนวส้ม', inspiration: 'เช้าวันหยุด', performance: ['lasting'] }, 59.8],
+    [{ brief: fillTo(THAI_RUN, 1500), inspiration: fillTo(THAI_RUN, 400) }, 137.58],
+    [{ brief: numbered(30) }, 171.71],
+    [{ brief: 'สั้น', inspiration: fillTo(LATIN_RUN, 900), likedNotes: fillTo(THAI_RUN, 600) }, 162.45],
+    [{ label: fillTo(THAI_RUN, 120) }, 59.8],
+    [{ brief: 'สั้น', researchMode: 'external', researchTopic: fillTo(THAI_RUN, 200) }, 59.8],
   ];
   for (const [brief, mm] of MEASURED) {
     const est = pdrBriefBlockMm(brief, 0, 1);
     assert.ok(est >= mm, `จอง ${est.toFixed(2)} < วัดได้ ${mm}`);
+  }
+});
+
+/* ⭐ กล่องสินค้าของฟอร์มใหม่ (งวด 2) — ข้อย่อยตามชนิด PDR · วัด 2026-12-18 (headless Chrome · zoom 1 · offsetHeight + margin 2)
+   ⚠️ ตัวจองต่ำกว่าที่วาด = กล่องสุดท้ายของแผ่นถูก `overflow: hidden` ตัดทิ้งเงียบ ๆ */
+test('🔴 ต้นทุนกล่องสินค้า ≥ ความสูงที่วัดจริง (สูตรครบทุกข้อ · สูตรว่าง · กลิ่นว่าง · กลิ่นหมายเหตุยาว)', () => {
+  const FULL = {
+    categoryCode: '01-002', scentId: 'S', scentCode: 'PF1', scentName: 'Rose', fOn: true, fPricePerKg: 1800, fbOn: true, fbPricePerKg: 700,
+    pricePerUnit: 390, retailPricePerUnit: 990, moqValue: 1000, moqUnit: 'ชิ้น', texture: 'standard', concentration: 'edp',
+    colorMode: 'tinted', color: fillTo(THAI_RUN, 150), sizeValue: 100, sizeUnit: 'ml', note: fillTo(THAI_RUN, 500),
+  };
+  for (const [scentSource, row, mm] of [
+    ['registry', FULL, 127.94],
+    ['registry', { categoryCode: '01-009' }, 78.2],
+    ['briefs', { categoryCode: '01-009' }, 41.42],
+    ['briefs', { ...FULL, note: fillTo(LATIN_RUN, 500), fNote: fillTo(THAI_RUN, 200) }, 136.67],
+  ]) {
+    const est = pdrProductBlockMm(row, { scentSource });
+    assert.ok(est >= mm, `${scentSource}: จอง ${est.toFixed(2)} < วัดได้ ${mm}`);
   }
 });
 
@@ -586,7 +630,7 @@ const squash = (text) => text.replace(/&amp;/g, '&').replace(/&quot;/g, '"').rep
 const briefSegments = (html) => [...html.matchAll(/<section class="briefBlock( cont)?">([\s\S]*?)<\/section>/g)]
   .map((m) => ({ cont: Boolean(m[1]), body: m[2] }));
 const subBodies = (segments, label) => segments.flatMap((seg) => [...seg.body.matchAll(
-  /<span class="subHead">(?:<span class="no">[^<]*<\/span>)?([^<]*)<\/span><span class="subBody">([\s\S]*?)<\/span><\/div>/g,
+  /<span class="subHead">(?:<span class="no">[^<]*<\/span>)?([^<]*)<\/span><span class="subBody(?: pre)?">([\s\S]*?)<\/span><\/div>/g,
 )].filter((m) => m[1].startsWith(label)).map((m) => m[2]));
 
 test('🔴 บรีฟที่สูงกว่าหนึ่งแผ่น: ต่อข้ามแผ่นเป็นกล่องสองคอลัมน์เดิมพร้อม "(ต่อ)" · ข้อความครบทุกตัว ไม่มีอะไรหายจากกระดาษ', () => {
@@ -606,20 +650,19 @@ test('🔴 บรีฟที่สูงกว่าหนึ่งแผ่น
   segments.forEach((seg) => assert.ok(seg.body.includes('class="briefLeft"') && seg.body.includes('class="briefRight"')));
   assert.equal(html.includes('<td class="pre">'), false, 'บรีฟต้องไม่แตกเป็นแถวตาราง');
   assert.deepEqual(segments.map((seg) => seg.cont), [false, ...segments.slice(1).map(() => true)]);
-  assert.match(segments[0].body, /<h4>2\.1 กลิ่นที่ต้องการ \/ บรีฟกลิ่น — ยาวสุดเพดาน<\/h4>/);
-  segments.slice(1).forEach((seg) => assert.match(seg.body, /<h4>2\.1 กลิ่นที่ต้องการ \/ บรีฟกลิ่น — ยาวสุดเพดาน \(ต่อ\)<\/h4>/));
+  assert.match(segments[0].body, /<h4>3\.3 บรีฟกลิ่น — ยาวสุดเพดาน<\/h4>/);
+  segments.slice(1).forEach((seg) => assert.match(seg.body, /<h4>3\.3 บรีฟกลิ่น — ยาวสุดเพดาน \(ต่อ\)<\/h4>/));
   // ต่อทุกท่อนกลับแล้วได้ข้อความครบ (ตัดที่ขอบคำ ไม่ตกหล่น ไม่ซ้ำ) — ทั้งบรีฟ (ซ้าย) และข้อย่อยที่ถูกตัดกลาง (ขวา)
-  const briefParts = segments.flatMap((seg) => [...seg.body.matchAll(/<p class="briefText">([\s\S]*?)<\/p>/g)].map((m) => m[1]));
-  assert.equal(squash(briefParts.join('')), squash(brief.brief), 'บรีฟไม่ครบ');
-  for (const [label, text] of [['แรงบันดาลใจ', brief.inspiration], ['ช่วงกลิ่นที่ชื่นชอบ', brief.likedNotes]]) {
+  assert.equal(squash(subBodies(segments, 'แนวทางกลิ่น').join('')), squash(brief.brief), 'บรีฟไม่ครบ');
+  for (const [label, text] of [['แรงบันดาลใจ', brief.inspiration], ['ช่วงกลิ่นที่ชอบ', brief.likedNotes]]) {
     const parts = subBodies(segments, label);
     assert.ok(parts.length >= 1, `ไม่มี ${label}`);
     assert.equal(squash(parts.join('')), squash(text), `${label} ไม่ครบ`);
   }
   // ข้อย่อยที่ถูกตัดกลาง ป้ายซ้ำบนท่อนถัดไปพร้อม "(ต่อ)"
-  assert.ok(segments.slice(1).some((seg) => /<\/span>(แรงบันดาลใจ|ช่วงกลิ่นที่ชื่นชอบ)[^<]* \(ต่อ\)<\/span>/.test(seg.body)));
-  // 2.1.4 ยังพิมพ์ครบทุกตัวเลือก ครั้งเดียว
-  assert.equal((html.match(/<span class="no">2\.1\.4<\/span>Performance/g) || []).length, 1);
+  assert.ok(segments.slice(1).some((seg) => /<\/span>(แนวทางกลิ่น|แรงบันดาลใจ|ช่วงกลิ่นที่ชอบ)[^<]* \(ต่อ\)<\/span>/.test(seg.body)));
+  // 3.3.5 ยังพิมพ์ครบทุกตัวเลือก ครั้งเดียว
+  assert.equal((html.match(/<span class="no">3\.3\.5<\/span>Performance/g) || []).length, 1);
   assert.match(html, /<li class="on">☑ กลิ่นติดทน/);
 });
 
@@ -658,19 +701,18 @@ test('🔴 บรีฟที่เป็นคำเดียวยาว (ไ�
   const html = render({ briefs: [brief] });
   const segments = briefSegments(html);
   assert.ok(segments.length >= 2);
-  const briefParts = segments.flatMap((seg) => [...seg.body.matchAll(/<p class="briefText">([\s\S]*?)<\/p>/g)].map((m) => m[1]));
-  assert.equal(squash(briefParts.join('')), brief.brief);
+  assert.equal(squash(subBodies(segments, 'แนวทางกลิ่น').join('')), brief.brief);
   assert.equal(squash(subBodies(segments, 'แรงบันดาลใจ').join('')), brief.inspiration);
 });
 
 // 🐞 ผลตรวจก่อน merge (มีมาก่อนรอบนี้): 2.9 สามช่อง × 2,000 ตัวเป็นแถวเดียวที่สูงกว่าแผ่น ⇒ ท้ายข้อความถูกตัดทิ้ง
-test('🔴 แถวข้อที่สูงกว่าหนึ่งแผ่น (2.9 เต็มเพดาน) แยกเป็นแถวรายช่องที่ตัดข้ามแผ่นได้ · ข้อความครบ', () => {
+test('🔴 แถวข้อที่สูงกว่าหนึ่งแผ่น (VP 3.5 เต็มเพดาน) แยกเป็นแถวรายช่องที่ตัดข้ามแผ่นได้ · ข้อความครบ', () => {
   const request = {
     kind: 'scent_dev', docNo: 'SB-1', status: 'pending',
     pdrVpAttribute: fillTo(THAI_RUN, 2000), pdrVpBenefit: fillTo(LATIN_RUN, 2000), pdrVpValue: fillTo(THAI_RUN, 2000),
   };
   const html = render({ request });
-  const rows = [...html.matchAll(/<tr><th><span class="no">2\.9<\/span>Value Proposition( \(ต่อ\))?<\/th><td class="pre">([\s\S]*?)<\/td><\/tr>/g)];
+  const rows = [...html.matchAll(/<tr><th><span class="no">3\.5<\/span>Value Proposition( \(ต่อ\))?<\/th><td class="pre">([\s\S]*?)<\/td><\/tr>/g)];
   assert.ok(rows.length > 3, `ต้องแตกเป็นหลายแถว ได้ ${rows.length}`);
   // หัวตัวหนาของแต่ละช่อง (☑ ชื่อช่อง) อยู่ส่วนแรกของช่องนั้นส่วนเดียว
   for (const label of ['Attribute', 'Benefit', 'Value']) {
@@ -681,5 +723,5 @@ test('🔴 แถวข้อที่สูงกว่าหนึ่งแผ
   assert.equal(joined, squash(request.pdrVpAttribute + request.pdrVpBenefit + request.pdrVpValue));
   // ใบปกติ (ข้อความสั้น) ยังเป็นแถวเดียวตามกระดาษ
   const short = render({ request: { ...request, pdrVpAttribute: 'สั้น', pdrVpBenefit: '', pdrVpValue: '' } });
-  assert.equal((short.match(/<span class="no">2\.9<\/span>/g) || []).length, 1);
+  assert.equal((short.match(/<span class="no">3\.5<\/span>/g) || []).length, 1);
 });

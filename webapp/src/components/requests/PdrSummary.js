@@ -11,8 +11,8 @@
 // ⚠️ กระดาษ FM-RD-01 (งวด 2) ยังพิมพ์แบบเดิม — จอนี้ไม่มีเลขข้อ 1.x/2.x ของกระดาษแล้ว
 import { scentPerformanceLabel } from "@/lib/requests/kinds/rd/scentBriefTypes";
 import {
-  PDR_BRIEF_LABELS, PDR_DOCS_AUTO, PDR_FIELDS, PDR_RESEARCH_MODES, pdrFieldFrom, pdrFieldText,
-  pdrJobTypeLabel, pdrLayout, pdrLegacyRows,
+  PDR_BRIEF_ITEMS, PDR_DOCS_AUTO, PDR_FIELDS, PDR_RESEARCH_MODES, pdrFieldFrom, pdrFieldText,
+  pdrGroupTitle, pdrItemLabel, pdrJobTypeLabel, pdrLayout, pdrLegacyRows, pdrNumbering,
 } from "@/lib/requests/pdrFields";
 import { pdrTargetScreenFacts, pdrTargetSizeText } from "@/lib/requests/pdrTargets";
 import { requestPdrScentSource } from "@/lib/master/requestTypes";
@@ -71,6 +71,10 @@ export default function PdrSummary({ request, briefs = [], section = null }) {
     ...(legacy.length ? [{ key: "legacy", title: "บันทึกไว้แบบฟอร์มเดิม" }] : []),
   ];
   const list = rail ? groups.filter((g) => g.key === section) : groups;
+  // ⭐ เลขข้อ + ป้ายจากผัง (งวด 2) — ชุดเดียวกับฟอร์มกรอกและกระดาษ FM-RD-01
+  const num = pdrNumbering(scentSource);
+  const L = (key) => [num.item[key], pdrItemLabel(key, scentSource)].filter(Boolean).join(" ");
+  const B = (key) => [num.brief[key], PDR_BRIEF_ITEMS.find((b) => b.key === key)?.label].filter(Boolean).join(" ");
 
   // แถว [ป้าย, ค่า, ที่มา] ของช่องหนึ่ง — ป้ายของฟอร์มใหม่ส่งทับได้ · ค่าแปลงด้วยตัวกลางของทะเบียน
   const row = (key, label = null, value = undefined) => {
@@ -89,8 +93,8 @@ export default function PdrSummary({ request, briefs = [], section = null }) {
     return targets.map((t, i) => {
       const facts = pdrTargetScreenFacts(t, { scentSource });
       return [
-        [`สินค้าที่ ${i + 1}`, categoryLabel(t.categoryCode, categories) || t.categoryCode, pdrTargetSizeText(t)].filter(Boolean).join(" · "),
-        facts.map((f) => `${f.label}: ${f.value || "N/A"}`).join("\n"),
+        [`${num.item.targets} สินค้าที่ ${i + 1}`, categoryLabel(t.categoryCode, categories) || t.categoryCode, pdrTargetSizeText(t)].filter(Boolean).join(" · "),
+        facts.map((f) => `${[num.target[f.key], f.label].filter(Boolean).join(" ")}: ${f.value || "N/A"}`).join("\n"),
         null,
         { lines: facts.length + 4 },
       ];
@@ -118,47 +122,48 @@ export default function PdrSummary({ request, briefs = [], section = null }) {
       );
       case "job": return (
         <Facts rows={[
-          ["ประเภทงาน", pdrJobTypeLabel(request.pdrRequestType, scentSource)],
-          ...(formula ? [row("prevProductCode", "อ้างอิงสูตร / FG เดิม")] : []),
-          row("sampleDue", "วันที่คาดหวังส่งตัวอย่าง"),
-          ["งานด่วน (ระบบคำนวณ)", request.urgent ? `ด่วน${request.urgentReason ? ` — ${request.urgentReason}` : ""}` : "ไม่ด่วน"],
-          row("wantedAt", "วันที่ต้องการสินค้า (ผลิตเสร็จ)"),
-          row("sellFrom", "กำหนดวางจำหน่าย"),
+          [L("requestType"), pdrJobTypeLabel(request.pdrRequestType, scentSource)],
+          ...(formula ? [row("prevProductCode", L("prevProductCode"))] : []),
+          row("sampleDue", L("sampleDue")),
+          [L("urgent"), request.urgent ? `ด่วน${request.urgentReason ? ` — ${request.urgentReason}` : ""}` : "ไม่ด่วน"],
+          row("wantedAt", L("wantedAt")),
+          row("sellFrom", L("sellFrom")),
         ]} />
       );
       case "customer": return (
         <Facts rows={[
-          row("customerBrand"),
-          row("shipTo", "ที่อยู่จัดส่งตัวอย่าง"),
-          row("customerKind"),
-          ...(formula ? [] : [row("projectValue", "มูลค่าโปรเจกต์ (ประมาณ บาท)")]),
-          row("moodTone", "Mood & Tone ของแบรนด์"),
-          row("brandDirection", "ทิศทางของแบรนด์"),
-          ["กลุ่มลูกค้าเป้าหมาย — DemoGraphic", tick("targetDemographic")],
-          ["กลุ่มลูกค้าเป้าหมาย — PsychoGraphic", tick("targetPsychographic")],
-          ["กลุ่มลูกค้าเป้าหมาย — Painpoint", tick("targetPainpoint")],
-          row("archetypes"),
+          row("customerBrand", L("customerBrand")),
+          row("shipTo", L("shipTo")),
+          row("customerKind", L("customerKind")),
+          ...(formula ? [] : [row("projectValue", L("projectValue"))]),
+          row("moodTone", L("moodTone")),
+          row("brandDirection", L("brandDirection")),
+          [`${L("target")} — DemoGraphic`, tick("targetDemographic")],
+          [`${L("target")} — PsychoGraphic`, tick("targetPsychographic")],
+          [`${L("target")} — Painpoint`, tick("targetPainpoint")],
+          row("archetypes", L("archetypes")),
         ]} />
       );
       case "brief": return formula ? (
         <>
           <Facts rows={[
-            row("formulaBrief"),
-            ["ทดสอบ / วิจัย", researchLabel(request.pdrResearchMode)],
+            row("formulaBrief", L("formulaBrief")),
+            [L("research"), researchLabel(request.pdrResearchMode)],
             ...(request.pdrResearchMode === "internal" || request.pdrResearchMode === "external"
-              ? [row("researchTopic")] : []),
+              ? [row("researchTopic", `${L("research")} — ${FIELD.researchTopic.label}`)] : []),
           ]} />
           <dl className={styles.pdrFacts}>
-            <Chips label="Performance" values={request.pdrPerformance} textOf={scentPerformanceLabel} />
+            <Chips label={L("performance")} values={request.pdrPerformance} textOf={scentPerformanceLabel} />
           </dl>
           <small className={styles.hint}>กลิ่นของสูตร = กลิ่นจากทะเบียนในแต่ละรายการสินค้า (หมวดข้อกำหนดผลิตภัณฑ์)</small>
         </>
       ) : (
         <>
           <Facts rows={[
-            row("productKinds", "สินค้าที่จะใช้กลิ่น"),
-            row("fragranceUse", "สินค้าอื่น ๆ ที่จะใช้กลิ่น"),
+            row("productKinds", L("productKinds")),
+            row("fragranceUse", L("fragranceUse")),
           ]} />
+          <small className={styles.hint}>{L("briefs")}</small>
           {!briefs.length ? (
             <small className={styles.hint}>ใบนี้ยังไม่มีบรีฟรายกลิ่น</small>
           ) : briefs.map((b, i) => (
@@ -168,48 +173,48 @@ export default function PdrSummary({ request, briefs = [], section = null }) {
                 <span className={styles.briefTitle}>{b.label || `กลิ่นที่ ${i + 1}`}</span>
               </div>
               <Facts rows={[
-                ["แนวทางกลิ่น / บรีฟกลิ่น", b.brief],
-                ["ช่วงกลิ่นที่ชอบ", b.likedNotes],
-                ["กลิ่นที่ไม่ชอบ", b.dislikedNotes],
-                [PDR_BRIEF_LABELS.inspiration.paper, b.inspiration],
-                ["ทดสอบ / วิจัย", researchLabel(b.researchMode)],
-                ...(b.researchMode === "none" ? [] : [["อยากให้ทดสอบอะไร", b.researchTopic]]),
+                [B("brief"), b.brief],
+                [B("likedNotes"), b.likedNotes],
+                [B("dislikedNotes"), b.dislikedNotes],
+                [B("inspiration"), b.inspiration],
+                [B("research"), researchLabel(b.researchMode)],
+                ...(b.researchMode === "none" ? [] : [[`${B("research")} — อยากให้ทดสอบอะไร`, b.researchTopic]]),
               ]} />
               <dl className={styles.pdrFacts}>
-                <Chips label="Performance" values={b.performance} textOf={scentPerformanceLabel} />
+                <Chips label={B("performance")} values={b.performance} textOf={scentPerformanceLabel} />
               </dl>
             </div>
           ))}
           <Facts rows={[
-            row("brandSample", "ตัวอย่างแบรนด์ / กลิ่นที่ชอบ"),
-            ["Value Proposition — Attribute", tick("vpAttribute")],
-            ["Value Proposition — Benefit", tick("vpBenefit")],
-            ["Value Proposition — Value", tick("vpValue")],
+            row("brandSample", L("brandSample")),
+            [`${L("vp")} — Attribute`, tick("vpAttribute")],
+            [`${L("vp")} — Benefit`, tick("vpBenefit")],
+            [`${L("vp")} — Value`, tick("vpValue")],
           ]} />
         </>
       );
       case "spec": return (
         <Facts rows={[
-          ...(formula ? [row("productKinds", "สินค้าที่ขอพัฒนา")] : []),
+          ...(formula ? [row("productKinds", L("productKinds"))] : []),
           ...targetsRows(),
         ]} />
       );
       case "pack": return (
         <Facts rows={[
-          row("packagingForms"),
-          row("packagingFormsOther", "รายละเอียดบรรจุภัณฑ์"),
-          row("packagingArtwork"),
+          row("packagingForms", L("packagingForms")),
+          row("packagingFormsOther", L("packagingFormsOther")),
+          row("packagingArtwork", L("packagingArtwork")),
         ]} />
       );
       case "doc": return (
         <Facts rows={[
-          ["เอกสารที่ได้อยู่แล้ว", PDR_DOCS_AUTO[scentSource].join(" · ")],
+          [L("docsAuto"), PDR_DOCS_AUTO[scentSource].join(" · ")],
           formula
-            ? ["Allergen", "ขอในใบพัฒนากลิ่น (PDR กลิ่น)"]
-            : ["ขอ Allergen", request.pdrAllergen === true ? "ขอ" : request.pdrAllergen === false ? "ไม่ขอ" : null],
-          ...(formula ? [["จดแจ้ง อย. (ตามหมวดสินค้า)", fdaText()]] : []),
-          row("docTags"),
-          row("specialRequirements"),
+            ? [L("allergen"), "ขอในใบพัฒนากลิ่น (PDR กลิ่น)"]
+            : [L("allergen"), request.pdrAllergen === true ? "ขอ" : request.pdrAllergen === false ? "ไม่ขอ" : null],
+          ...(formula ? [[L("fda"), fdaText()]] : []),
+          row("docTags", L("docTags")),
+          row("specialRequirements", L("specialRequirements")),
         ]} />
       );
       case "signers": return (
@@ -235,12 +240,12 @@ export default function PdrSummary({ request, briefs = [], section = null }) {
       )}
       {list.map((g) => (rail ? (
         <div key={g.key} className={styles.pdrFlat}>
-          <h5 className={styles.pdrFlatTitle}>{g.title}</h5>
+          <h5 className={styles.pdrFlatTitle}>{pdrGroupTitle(g, scentSource)}</h5>
           {contentOf(g.key)}
         </div>
       ) : (
         <details key={g.key} className={styles.pdrSection} open={g.key === "brief"}>
-          <summary className={styles.pdrSummary}>{g.title}</summary>
+          <summary className={styles.pdrSummary}>{pdrGroupTitle(g, scentSource)}</summary>
           <div className={styles.pdrBody}>{contentOf(g.key)}</div>
         </details>
       )))}

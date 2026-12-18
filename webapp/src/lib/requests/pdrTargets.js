@@ -267,7 +267,7 @@ function amount(value, { at, label }) {
 export function normalizePdrTargets(input, { categoryCodes = null, pickScent = false } = {}) {
   const rows = Array.isArray(input) ? input : [];
   if (rows.length > MAX_PDR_TARGETS) {
-    return { targets: [], error: `รายการสินค้าใน 2.2 มากเกินไป (สูงสุด ${MAX_PDR_TARGETS} รายการ)` };
+    return { targets: [], error: `รายการสินค้ามากเกินไป (สูงสุด ${MAX_PDR_TARGETS} รายการ)` };
   }
   const allowed = Array.isArray(categoryCodes) && categoryCodes.length
     ? new Set(categoryCodes.map((c) => String(c).trim()).filter(Boolean))
@@ -288,7 +288,7 @@ export function normalizePdrTargets(input, { categoryCodes = null, pickScent = f
     if (allowed && !allowed.has(categoryCode)) {
       return {
         targets: [],
-        error: `${at}: ประเภทสินค้านี้ไม่ได้อยู่ในข้อ 1.11 แล้ว — เอารายการออก หรือติ๊กหมวดนี้กลับเข้า 1.11`,
+        error: `${at}: ประเภทสินค้านี้ไม่ได้อยู่ในหมวดสินค้าที่เลือกไว้ของใบแล้ว — เอารายการออก หรือเพิ่มหมวดนี้กลับเข้าไป`,
       };
     }
 
@@ -399,7 +399,7 @@ export function pdrTargetFilled(row = {}) {
  */
 export function pdrTargetsSubmitError(rows = []) {
   const list = Array.isArray(rows) ? rows : [];
-  if (!list.length) return 'ต้องมีสินค้าที่ขอพัฒนาอย่างน้อย 1 รายการก่อนส่ง (แบบฟอร์ม PDR หมวด 2)';
+  if (!list.length) return 'ต้องมีสินค้าที่ขอพัฒนาอย่างน้อย 1 รายการก่อนส่ง (แบบฟอร์ม PDR หมวดข้อกำหนดผลิตภัณฑ์ / ราคา)';
   const missing = list.findIndex((r) => !String(r?.scentId ?? '').trim());
   if (missing >= 0) {
     return `สินค้ารายการที่ ${missing + 1} ยังไม่ได้เลือกกลิ่นจากทะเบียน — ต้องเลือกก่อนส่ง (กลิ่นที่ยังไม่มีต้องเปิดคำร้องพัฒนากลิ่นก่อน)`;
