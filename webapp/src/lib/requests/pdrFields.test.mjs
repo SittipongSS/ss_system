@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   PDR_COLUMNS, PDR_FIELDS, PDR_FRAGRANCE_OIL_CODE, PDR_SECTIONS, PDR_SIGNER_FIELDS,
   pdrArtworkError, pdrContext, pdrFieldText, pdrFieldVisible, pdrIsArrayField,
-  pdrFormContext, pdrLayout, pdrLayoutKeys, pdrRailSections, pdrRailSectionsFromRequest,
+  pdrFormContext, pdrGroupTitle, pdrLayout, pdrLayoutKeys, pdrRailSections, pdrRailSectionsFromRequest,
   pdrSectionGroups, pdrSectionRows, pdrValuesFrom,
 } from './pdrFields.js';
 import { pdrTargetValuesFrom } from './pdrTargets.js';
@@ -200,7 +200,8 @@ test('⭐ แถว 2.2/2.3 ต้องถูกเดินสายครบ�
     'src/lib/materialPricesAdmin.js': [/dept_request_pdr_targets/],
     // ⭐ ฟอร์มใหม่ (18/12/2026): จอสรุปใช้ข้อของจอ (`pdrTargetScreenFacts`) · กระดาษงวด 2 ยังเป็น `pdrTargetFacts`
     'src/components/requests/PdrSummary.js': [/pdrTargetScreenFacts/],
-    'src/lib/requests/pdrDocument.js': [/pdrTargetFacts/],
+    // ⭐ งวด 2: กระดาษใช้ข้อของฟอร์มใหม่ตัวเดียวกับจอ
+    'src/lib/requests/pdrDocument.js': [/pdrTargetScreenFacts/],
     // ด่านกลิ่นรายแถว (ข้อ 2.1) ทั้งสองทางของ server + ด่านกดส่ง
     'src/lib/requests/stages.js': [/pdrTargetsSubmitError/],
   };
@@ -307,7 +308,8 @@ test('เอกสารพิมพ์ป้ายไทยของ enum ไ�
   for (const raw of ['new_product', 'existing', 'premium']) {
     assert.ok(!html.includes(`>${raw}<`), `เอกสารยังพิมพ์ค่าดิบ "${raw}"`);
   }
-  for (const label of ['New Product', 'ลูกค้าเก่า', 'PREMIUM']) {
+  // ⭐ ฟอร์มใหม่ (งวด 2): ประเภทงานพิมพ์ป้ายตามชนิด PDR · ลักษณะเนื้อทั้งใบ (ฟอร์มเดิม) ขึ้นหมวด "บันทึกไว้แบบฟอร์มเดิม"
+  for (const label of ['ออกแบบกลิ่นใหม่', 'ลูกค้าเก่า', 'PREMIUM']) {
     assert.ok(html.includes(label), `เอกสารต้องมี "${label}"`);
   }
 });
@@ -587,7 +589,7 @@ test('⭐ รางหมวด PDR: โหมดอ่านกับโหม�
   // ⭐ ฟอร์มใหม่ (18/12/2026): หมวด "บรีฟกลิ่น" ของ PDR กลิ่นนับก้อนบรีฟรวมกับช่องระดับใบ
   const brief = read.find((s) => s.key === 'brief');
   assert.ok(brief, 'พัฒนากลิ่นต้องมีหมวดบรีฟ');
-  assert.equal(brief.label, 'บรีฟกลิ่น');
+  assert.equal(brief.label, '3 บรีฟกลิ่น');
 });
 
 test('⭐ พัฒนาสูตร NPD ไม่มีหมวดบรีฟกลิ่น — กลิ่นมาจากทะเบียนรายแถวสินค้า', () => {
@@ -599,7 +601,7 @@ test('⭐ พัฒนาสูตร NPD ไม่มีหมวดบรี�
   assert.deepEqual(rail.map((s) => s.key), ['ref', 'job', 'customer', 'brief', 'spec', 'pack', 'doc', 'signers']);
   // ⭐ หมวด "กลิ่น + บรีฟสูตร" นับเฉพาะช่องของใบ (บรีฟเนื้อสูตร · Performance · ทดสอบ/วิจัย) — ก้อนบรีฟที่หลงมาไม่เข้าตัวหาร
   const brief = rail.find((s) => s.key === 'brief');
-  assert.equal(brief.label, 'กลิ่น + บรีฟสูตร');
+  assert.equal(brief.label, '3 กลิ่น + บรีฟสูตร');
   assert.equal(brief.count.total, 3);
   assert.equal(brief.count.filled, 0);
 });
@@ -628,14 +630,18 @@ test('หมวดที่ไม่มีช่องบังคับต้�
   assert.ok(!job.count.optional);
 });
 
-test('⭐ รางของฟอร์มใหม่ = หมวดตามผัง `pdrLayout` ของชนิด PDR (ไม่มีเลขข้อของกระดาษเดิม)', () => {
+test('⭐ รางของฟอร์มใหม่ = หมวดตามผัง `pdrLayout` ของชนิด PDR · เลขหมวดชุดใหม่', () => {
   // ⭐ มติเจ้าของ 17–18/12/2026 — ฟอร์มใหม่จัดกลุ่มตามชีตเสนอ FM-RD-01 · กระดาษงวด 2 ยังเป็นแบบเดิม
   //    ⇒ ป้ายรางคือชื่อหมวดของผังเป๊ะ (เลข 1 / 2 / 2.1 ของกระดาษเดิมจะชี้ผิดที่)
   const rail = pdrRailSectionsFromRequest({ kind: 'scent_dev' }, [], []);
   assert.deepEqual(rail.map((s) => s.key), ['ref', 'job', 'customer', 'brief', 'spec', 'doc', 'signers']);
-  const titles = Object.fromEntries(pdrLayout('briefs').map((g) => [g.key, g.title]));
+  // ⭐ งวด 2 (มติเจ้าของ 18/12/2026 "ตั้งเลขใหม่ ทั้งจอและกระดาษ"): ป้าย = เลขหมวดใหม่ + ชื่อหมวด · ข้อมูลอ้างอิง/ผู้เซ็นไม่มีเลข
+  const titles = Object.fromEntries(pdrLayout('briefs').map((g) => [g.key, pdrGroupTitle(g, 'briefs')]));
   for (const s of rail) assert.equal(s.label, titles[s.key]);
-  assert.ok(rail.every((s) => !/^\d/.test(s.label)));
+  assert.deepEqual(rail.map((s) => s.label), [
+    'ข้อมูลอ้างอิง', '1 ประเภทงาน + กำหนดการ', '2 ลูกค้า / แบรนด์', '3 บรีฟกลิ่น',
+    '4 ข้อกำหนดผลิตภัณฑ์ / ราคา', '5 เอกสาร + ไฟล์', 'ผู้เซ็นบนเอกสาร',
+  ]);
 });
 
 /* ── ช่องผู้เซ็นผูกกับตำแหน่งในระบบ (มติผู้ใช้ 2026-09-01) ──────────────────

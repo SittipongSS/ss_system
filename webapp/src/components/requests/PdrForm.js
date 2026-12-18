@@ -49,9 +49,10 @@ import {
 } from "@/lib/requests/kinds/rd/scentBriefTypes";
 import { BRIEF_LIMITS, briefsDroppedByMerge, switchBriefMode } from "@/lib/requests/scentBriefs";
 import {
-  PDR_BRIEF_LABELS, PDR_CUSTOMER_KINDS, PDR_CUSTOMER_ORIGINS, PDR_DOCS_AUTO, PDR_DOC_TAG_SUGGESTIONS,
+  PDR_CUSTOMER_KINDS, PDR_CUSTOMER_ORIGINS, PDR_DOCS_AUTO, PDR_DOC_TAG_SUGGESTIONS,
   PDR_DOCUMENTS, PDR_FIELDS, PDR_PACKAGING_FORMS, PDR_RESEARCH_MODES, PDR_SECTIONS,
-  pdrFieldVisible, pdrFormProgress, pdrJobTypeLabel, pdrJobTypes, pdrLayout, pdrLayoutSection, pdrResearchOn,
+  PDR_BRIEF_ITEMS, pdrFieldVisible, pdrFormProgress, pdrGroupTitle, pdrItemLabel, pdrJobTypeLabel, pdrJobTypes,
+  pdrLayout, pdrLayoutSection, pdrNumbering, pdrResearchOn,
 } from "@/lib/requests/pdrFields";
 import styles from "./requestForm.module.css";
 import { scentLabel, scentSearchText } from "@/lib/master/registryLabel";
@@ -77,6 +78,13 @@ const label = (key) => (FIELD[key].hint
 const cap = (key) => FIELD[key]?.max;
 
 const withBlank = (options) => [{ value: "", label: "— เลือก —" }, ...options];
+
+/* ⭐ **เลขข้อนำหน้าป้าย** (งวด 2 · มติเจ้าของ 18/12/2026 "ตั้งเลขใหม่ ทั้งจอและกระดาษ") — เลขมาจาก `pdrNumbering`
+   ตัวเดียวกับหน้ารายละเอียดและกระดาษ FM-RD-01 ⇒ R&D อ้าง "ข้อ 3.3.2" แล้วชี้ช่องเดียวกันทุกที่
+   ⚠️ เป็น `<span>` ในป้าย — ชื่อที่โปรแกรมอ่านจอได้ = "3.3.2 ช่วงกลิ่นที่ชอบ" ตรงกับที่ตาเห็น */
+function No({ no }) {
+  return no ? <span className={styles.pdrNo}>{no}</span> : null;
+}
 
 // ⭐ ติ๊กได้หลายอัน — chip ที่กดสลับได้ ชุดเดียวกับ Performance ในบรีฟ
 // ⚠️ **ไม่ติ๊กไว้ล่วงหน้า** (มติผู้ใช้เรื่องหมวดเอกสาร) — ค่าเริ่มต้นที่ติ๊กไว้ให้
@@ -219,7 +227,10 @@ function TickAndWrite({ label, value, onChange, disabled, max }) {
 function PdrTargetList({
   targets, onChange, productKinds, categories, disabled,
   pickScent = false, scents = [], customerId = null, dealChosen = false,
+  // เลขข้อย่อยของรายการสินค้า (`pdrNumbering().target`) + ป้ายหัวรายการ — ผู้เรียกส่งมาจากผังของชนิด PDR
+  numbers = {}, heading = null,
 }) {
+  const T = (key, text) => <><No no={numbers[key]} />{text}</>;
   const formula = pickScent;
   const rows = Array.isArray(targets) ? targets : [];
   const kinds = Array.isArray(productKinds) ? productKinds : [];
@@ -262,9 +273,9 @@ function PdrTargetList({
 
   const row = rows[active];
   // ช่องตัวเลข + หน่วย (MOQ · ขนาดบรรจุ) — ตัวเลขกับหน่วยอยู่แถวเดียวกันเสมอ
-  const amountField = (f, labelText = f.label) => (
+  const amountField = (f, labelText = f.label, no = null) => (
     <div className="form-group" key={f.key}>
-      <label htmlFor={`pdr-target-${f.key}`}>{labelText}</label>
+      <label htmlFor={`pdr-target-${f.key}`}><No no={no} />{labelText}</label>
       <div className={styles.amountPair}>
         <Input
           id={`pdr-target-${f.key}`} type="number" inputMode="decimal" min="0" step="any" mono
@@ -283,12 +294,12 @@ function PdrTargetList({
     </div>
   );
   /* ต้นทุนต่อกิโล — ใส่ราคา = เปิดสวิตช์ของชนิดนั้นเอง (ช่องโน้ตของใบเดิมยังถือสวิตช์ไว้ไม่ให้ค่าหาย) */
-  const costField = (key, labelText) => {
+  const costField = (key, labelText, no = null) => {
     const k = kindOf(key);
     const note = String(row[k.noteField] ?? "").trim();
     return (
       <div className="form-group" key={key}>
-        <label htmlFor={`pdr-target-kg-${key}`}>{labelText}</label>
+        <label htmlFor={`pdr-target-kg-${key}`}><No no={no} />{labelText}</label>
         <MoneyInput
           id={`pdr-target-kg-${key}`} value={row[k.priceField]} disabled={disabled}
           onChange={(v) => patch(active, { [k.priceField]: v ?? "", [k.onField]: has(v) || !!note })}
@@ -305,7 +316,7 @@ function PdrTargetList({
 
   return (
     <div className="form-group col-span-2">
-      <span className={styles.fieldLabel}>{formula ? "รายการสินค้า (1 รายการ = หมวด × กลิ่น)" : "ข้อกำหนดรายสินค้าที่จะใช้กลิ่น"}</span>
+      <span className={styles.fieldLabel}>{heading}</span>
       {!kinds.length && (
         <small className={styles.hint}>
           {formula ? "เพิ่ม \"สินค้าที่ขอพัฒนา\" ด้านบนก่อน แล้วจึงเพิ่มรายการที่นี่ได้" : "เลือก \"สินค้าที่จะใช้กลิ่น\" ในหมวดบรีฟกลิ่นก่อน แล้วจึงเพิ่มรายการที่นี่ได้"}
@@ -364,7 +375,7 @@ function PdrTargetList({
             {/* ⭐ กลิ่นจากทะเบียน (PDR สูตร · ชีตเสนอ #25) — ขึ้นก่อนต้นทุน เพราะต้นทุนหัวน้ำหอมขึ้นกับกลิ่น */}
             {pickScent && (
               <div className="form-group">
-                <span className={styles.fieldLabel}>{PDR_TARGET_LABELS.scent.label} <b>*</b></span>
+                <span className={styles.fieldLabel}>{T("scent", PDR_TARGET_LABELS.scent.label)} <b>*</b></span>
                 <SearchableSelect
                   value={row.scentId || ""} disabled={disabled}
                   onChange={(v) => patch(active, { scentId: v || "" })}
@@ -383,49 +394,31 @@ function PdrTargetList({
                 </small>
               </div>
             )}
+            {/* ⭐ ช่องเรียงตามเลขข้อ (งวด 2) — กริดสองคอลัมน์ไหลซ้าย→ขวา ⇒ 4.x.1 | 4.x.2 · 4.x.3 | 4.x.4 …
+                ข้อความสี (แต่งสี) อยู่ใต้ตัวเลือกในช่องเดียวกัน ไม่กินช่องของตัวเอง — ไม่งั้นเลขที่ตามมาเลื่อนคอลัมน์ */}
             <div className="form-grid cols-2">
-              {costField("f", "Target cost หัวน้ำหอม F (บาท/Kg)")}
-              {formula
-                ? costField("fb", "Target cost เนื้อสาร FB (บาท/Kg)")
-                : legacyFb
-                  ? (
-                    <div className="form-group">
-                      <span className={styles.fieldLabel}>Target cost เนื้อสาร FB (ฟอร์มเดิม)</span>
-                      <small className={styles.hint}>
-                        {[row.fbPricePerKg ? `${fmtNumber(row.fbPricePerKg)} บาท/Kg` : "", String(row.fbNote ?? "").trim()].filter(Boolean).join(" · ") || "เปิดไว้แต่ไม่ได้ใส่ราคา"}
-                        {" "}— PDR กลิ่นไม่ถาม FB แล้ว (ถามใน PDR สูตร)
-                      </small>
-                    </div>
-                  )
-                  : <div className="form-group" aria-hidden="true" />}
+              {costField("f", "Target cost หัวน้ำหอม F (บาท/Kg)", numbers.costF)}
+              {formula && costField("fb", "Target cost เนื้อสาร FB (บาท/Kg)", numbers.costFB)}
               <div className="form-group">
-                <label htmlFor="pdr-target-unit">ราคาที่ S&amp;S ขายลูกค้า / หน่วย (บาท)</label>
+                <label htmlFor="pdr-target-unit">{T("price", "ราคาที่ S&S ขายลูกค้า / หน่วย (บาท)")}</label>
                 <MoneyInput
                   id="pdr-target-unit" value={row.pricePerUnit} disabled={disabled}
                   onChange={(v) => patch(active, { pricePerUnit: v ?? "" })}
                 />
               </div>
-              {formula ? (
+              {formula && (
                 <div className="form-group">
-                  <label htmlFor="pdr-target-retail">ราคาขายปลีกของลูกค้า / หน่วย (บาท)</label>
+                  <label htmlFor="pdr-target-retail">{T("retail", "ราคาขายปลีกของลูกค้า / หน่วย (บาท)")}</label>
                   <MoneyInput
                     id="pdr-target-retail" value={row.retailPricePerUnit} disabled={disabled}
                     onChange={(v) => patch(active, { retailPricePerUnit: v ?? "" })}
                   />
                 </div>
-              ) : <div className="form-group" aria-hidden="true" />}
-              {amountField(specOf("moq"), "จำนวนที่คาดว่าจะผลิต (MOQ)")}
-              {formula ? amountField(specOf("size"), "ขนาดบรรจุ") : <div className="form-group" aria-hidden="true" />}
-              {legacyQty && (
-                <div className="form-group col-span-2">
-                  <small className={styles.hint}>
-                    จำนวนต่อกลิ่นที่บันทึกไว้แบบฟอร์มเดิม: {pdrTargetSpecText(specOf("qty"), row)} — ฟอร์มใหม่รวมเข้า MOQ
-                  </small>
-                </div>
               )}
+              {amountField(specOf("moq"), "จำนวนที่คาดว่าจะผลิต (MOQ)", numbers.moq)}
               {formula && (
                 <div className="form-group">
-                  <span className={styles.fieldLabel}>ลักษณะเนื้อ</span>
+                  <span className={styles.fieldLabel}>{T("texture", "ลักษณะเนื้อ")}</span>
                   <Segmented
                     selection="radio" ariaLabel="ลักษณะเนื้อ"
                     options={segmentOptions(specOf("texture").options)}
@@ -436,7 +429,7 @@ function PdrTargetList({
               )}
               {formula && pdrTargetIsPerfume(row) && (
                 <div className="form-group">
-                  <span className={styles.fieldLabel}>ความเข้มข้นน้ำหอม</span>
+                  <span className={styles.fieldLabel}>{T("concentration", "ความเข้มข้นน้ำหอม")}</span>
                   <Segmented
                     selection="radio" ariaLabel="ความเข้มข้นน้ำหอม"
                     options={segmentOptions(PDR_CONCENTRATIONS)}
@@ -445,51 +438,47 @@ function PdrTargetList({
                   />
                 </div>
               )}
-              {formula && !pdrTargetIsPerfume(row) && has(row.concentration) && (
-                <div className="form-group">
-                  <small className={styles.hint}>
-                    ความเข้มข้นที่บันทึกไว้: {PDR_CONCENTRATIONS.find((o) => o.value === row.concentration)?.label || row.concentration} — ถามเฉพาะหมวดน้ำหอม
-                  </small>
-                </div>
-              )}
-              {(legacyTexture || legacySize) && (
-                <div className="form-group col-span-2">
-                  <small className={styles.hint}>
-                    บันทึกไว้แบบฟอร์มเดิม: {[
-                      legacyTexture ? `ลักษณะเนื้อ ${pdrTargetSpecText(specOf("texture"), row)}` : "",
-                      legacySize ? `ขนาดบรรจุ ${pdrTargetSpecText(specOf("size"), row)}` : "",
-                    ].filter(Boolean).join(" · ")} — PDR กลิ่นไม่ถามแล้ว
-                  </small>
-                </div>
-              )}
               {/* ⭐ สี = เลือก แต่ง / ไม่แต่ง + ระบุ (ชีตเสนอ #44–45) · แถวเดิมที่มีแต่ข้อความสียังแก้ข้อความได้ */}
               <div className="form-group">
-                <span className={styles.fieldLabel}>{formula ? "สีเนื้อ" : "สีหัวน้ำหอม (ถ้ามีข้อกำหนด)"}</span>
+                <span className={styles.fieldLabel}>{T("color", formula ? "สีเนื้อ" : "สีหัวน้ำหอม (ถ้ามีข้อกำหนด)")}</span>
                 <Segmented
                   selection="radio" ariaLabel={formula ? "สีเนื้อ" : "สีหัวน้ำหอม"}
                   options={segmentOptions(PDR_COLOR_MODES)}
                   value={row.colorMode || ""}
                   onChange={(v) => patch(active, { colorMode: row.colorMode === v ? "" : v })}
                 />
-              </div>
-              {(row.colorMode === "tinted" || (!row.colorMode && has(row.color))) ? (
-                <div className="form-group">
-                  <label htmlFor="pdr-target-color">สีที่ต้องการ</label>
+                {(row.colorMode === "tinted" || (!row.colorMode && has(row.color))) && (
                   <Input
                     id="pdr-target-color" value={row.color || ""} disabled={disabled}
-                    maxLength={specOf("color").max} placeholder="เช่น ชมพูอ่อน · ใสไม่มีสี"
+                    aria-label="สีที่ต้องการ" maxLength={specOf("color").max} placeholder="สีที่ต้องการ เช่น ชมพูอ่อน"
                     onChange={(e) => patch(active, { color: e.target.value })}
                   />
-                </div>
-              ) : <div className="form-group" aria-hidden="true" />}
+                )}
+              </div>
+              {formula && amountField(specOf("size"), "ขนาดบรรจุ", numbers.size)}
               <div className="form-group col-span-2">
-                <label htmlFor="pdr-target-note">หมายเหตุ</label>
+                <label htmlFor="pdr-target-note">{T("note", "หมายเหตุ")}</label>
                 <Textarea
                   id="pdr-target-note" rows={3} value={row.note || ""} disabled={disabled}
                   maxLength={specOf("note").max}
                   onChange={(e) => patch(active, { note: e.target.value })}
                 />
               </div>
+              {/* ค่าที่ฟอร์มใหม่ไม่ถามกับชนิดนี้แล้ว แต่แถวเดิมมีค่า — บอกให้เห็น ไม่หายเงียบ */}
+              {(legacyFb || legacyQty || legacyTexture || legacySize || (formula && !pdrTargetIsPerfume(row) && has(row.concentration))) && (
+                <div className="form-group col-span-2">
+                  <small className={styles.hint}>
+                    บันทึกไว้แบบฟอร์มเดิม: {[
+                      legacyFb ? `Target cost FB ${[row.fbPricePerKg ? `${fmtNumber(row.fbPricePerKg)} บาท/Kg` : "", String(row.fbNote ?? "").trim()].filter(Boolean).join(" · ") || "(เปิดไว้)"}` : "",
+                      legacyQty ? `จำนวนต่อกลิ่น ${pdrTargetSpecText(specOf("qty"), row)} (รวมเข้า MOQ แล้ว)` : "",
+                      legacyTexture ? `ลักษณะเนื้อ ${pdrTargetSpecText(specOf("texture"), row)}` : "",
+                      legacySize ? `ขนาดบรรจุ ${pdrTargetSpecText(specOf("size"), row)}` : "",
+                      formula && !pdrTargetIsPerfume(row) && has(row.concentration)
+                        ? `ความเข้มข้น ${PDR_CONCENTRATIONS.find((o) => o.value === row.concentration)?.label || row.concentration} (ถามเฉพาะหมวดน้ำหอม)` : "",
+                    ].filter(Boolean).join(" · ")}
+                  </small>
+                </div>
+              )}
             </div>
           </>
         )}
@@ -500,12 +489,12 @@ function PdrTargetList({
 
 /* ช่องรายการสินค้า (หมวด 01 / 02 จากทะเบียน) — ตัวเลือก + ปุ่มเพิ่ม + ป้ายถอดได้
    ⭐ ท่าเดียวกับฟอร์มดีล/บรรทัดคำร้อง · ค่าที่เก็บคือรหัสหมวดชุดเดียวกับ `dept_request_items.categoryCode` */
-function CategoryPicker({ label, hint, value, onChange, categories, disabled }) {
+function CategoryPicker({ label, heading = null, hint, value, onChange, categories, disabled }) {
   const [pick, setPick] = useState("");
   const list = Array.isArray(value) ? value : [];
   return (
     <div className="form-group col-span-2">
-      <span className={styles.fieldLabel}>{label}</span>
+      <span className={styles.fieldLabel}>{heading || label}</span>
       <div className={styles.pickAdd}>
         <ProductCategorySelect
           categories={categories} value={pick} disabled={disabled} onChange={setPick}
@@ -631,6 +620,11 @@ export default function PdrForm({
   const kind = pickScent ? "registry" : "briefs";
   const layout = pdrLayout(kind);
   const group = (key) => layout.find((g) => g.key === key);
+  // ⭐ เลขข้อ + ป้ายจากผังของชนิด PDR (งวด 2) — ตัวเดียวกับหน้ารายละเอียดและกระดาษ
+  const num = pdrNumbering(kind);
+  const lab = (key) => <><No no={num.item[key]} />{pdrItemLabel(key, kind)}</>;
+  const blab = (key) => <><No no={num.brief[key]} />{PDR_BRIEF_ITEMS.find((b) => b.key === key)?.label}</>;
+  const gt = (key) => pdrGroupTitle(group(key), kind);
   const progressOf = (key) => {
     const g = group(key);
     return g ? pdrFormProgress(pdrLayoutSection(g), value) : null;
@@ -677,7 +671,7 @@ export default function PdrForm({
       const raw = String(value[key] ?? "").trim();
       if (!raw) return null;
       const text = FIELD[key].options?.find((o) => o.value === raw)?.label || raw;
-      return `${FIELD[key].no} ${FIELD[key].label.replace(/\s*\(บันทึกไว้เดิม\)$/, "")}: ${text}`;
+      return `${FIELD[key].label.replace(/\s*\(บันทึกไว้เดิม\)$/, "")}: ${text}`;
     })
     .filter(Boolean);
   /* เอกสารที่ติ๊กไว้แบบฟอร์มเดิม (COA · MSDS · อื่น ๆ ระบุ) — ฟอร์มใหม่เป็น "ได้อยู่แล้ว" + รายการพิมพ์เอง
@@ -732,7 +726,7 @@ export default function PdrForm({
 
       {/* ── ข้อมูลอ้างอิง — ระบบเติมทั้งหมด (ชีตเสนอ #1–#10) ─────────────────── */}
       {show("ref") && (
-      <Section flat={rail} title={group("ref").title} open note={group("ref").note}>
+      <Section flat={rail} title={gt("ref")} open note={group("ref").note}>
         <div className="form-grid cols-2">
           <Derived label={label("requester")} value={requester} from={FIELD.requester.from} />
           <Derived label={label("coordinator")} value={coordinator} from={FIELD.coordinator.from} />
@@ -756,10 +750,10 @@ export default function PdrForm({
 
       {/* ── ประเภทงาน + กำหนดการ (ชีตเสนอ #11–#16) ───────────────────────────── */}
       {show("job") && (
-      <Section flat={rail} title={group("job").title} open={!rail} progress={progressOf("job")}>
+      <Section flat={rail} title={gt("job")} open={!rail} progress={progressOf("job")}>
         <div className="form-grid cols-2">
           <div className="form-group col-span-2">
-            <span className={styles.fieldLabel}>ประเภทงาน <b>*</b></span>
+            <span className={styles.fieldLabel}>{lab("requestType")} <b>*</b></span>
             <OptionTiles
               ariaLabel="ประเภทงาน" disabled={disabled}
               value={jobType}
@@ -774,7 +768,7 @@ export default function PdrForm({
           </div>
           {pickScent && pdrFieldVisible(FIELD.prevProductCode, value) && (
             <div className="form-group col-span-2">
-              <label htmlFor="pdr-prev">อ้างอิงสูตร / FG เดิม</label>
+              <label htmlFor="pdr-prev">{lab("prevProductCode")}</label>
               <Input id="pdr-prev" mono value={value.prevProductCode || ""} disabled={disabled}
                 placeholder="รหัสสูตร หรือ FG เดิมของลูกค้า"
                 maxLength={cap("prevProductCode")} onChange={(e) => set({ prevProductCode: e.target.value })} />
@@ -788,11 +782,11 @@ export default function PdrForm({
             </div>
           )}
           <Derived
-            label="วันที่คาดหวังส่งตัวอย่าง" value={sampleDue}
+            label={lab("sampleDue")} value={sampleDue}
             from='กรอกที่ "วันที่ต้องการรับงาน" แท็บกำหนดและไฟล์'
           />
           <div className="form-group">
-            <span className={styles.fieldLabel}>งานด่วน (ระบบคำนวณ)</span>
+            <span className={styles.fieldLabel}>{lab("urgent")}</span>
             <div className={styles.switchRow}>
               <span className={`ui-badge ${urgency?.state === "urgent" ? styles.urgentTag : ""}`}>
                 {urgency?.state === "urgent" ? <><Flame size={12} aria-hidden="true" /> ด่วน</> : urgency?.state === "normal" ? "ไม่ด่วน" : "ยังคำนวณไม่ได้"}
@@ -801,12 +795,12 @@ export default function PdrForm({
             {urgency?.text && <small className={styles.hint}>{urgency.text}</small>}
           </div>
           <div className="form-group">
-            <label htmlFor="pdr-want">วันที่ต้องการสินค้า (ผลิตเสร็จ)</label>
+            <label htmlFor="pdr-want">{lab("wantedAt")}</label>
             <DateInput id="pdr-want" value={value.wantedAt} disabled={disabled}
               onChange={(v) => set({ wantedAt: v })} />
           </div>
           <div className="form-group">
-            <label htmlFor="pdr-sell">กำหนดวางจำหน่าย (ไม่บังคับ)</label>
+            <label htmlFor="pdr-sell">{lab("sellFrom")} (ไม่บังคับ)</label>
             <DateInput id="pdr-sell" value={value.sellFrom} disabled={disabled}
               onChange={(v) => set({ sellFrom: v })} />
           </div>
@@ -816,15 +810,15 @@ export default function PdrForm({
 
       {/* ── ลูกค้า / แบรนด์ (ชีตเสนอ #17–#23) ─────────────────────────────────── */}
       {show("customer") && (
-      <Section flat={rail} title={group("customer").title} progress={progressOf("customer")}>
+      <Section flat={rail} title={gt("customer")} progress={progressOf("customer")}>
         <div className="form-grid cols-2">
           <div className="form-group">
-            <label htmlFor="pdr-brand">{FIELD.customerBrand.label}</label>
+            <label htmlFor="pdr-brand">{lab("customerBrand")}</label>
             <Input id="pdr-brand" value={value.customerBrand} disabled={disabled}
               maxLength={cap("customerBrand")} onChange={(e) => set({ customerBrand: e.target.value })} />
           </div>
           <div className="form-group">
-            <label htmlFor="pdr-ckind">{FIELD.customerKind.label}</label>
+            <label htmlFor="pdr-ckind">{lab("customerKind")}</label>
             <Select id="pdr-ckind" value={value.customerKind} disabled={disabled}
               onChange={(e) => set({ customerKind: e.target.value })} options={withBlank(PDR_CUSTOMER_KINDS)} />
             <small className={styles.hint}>
@@ -835,7 +829,7 @@ export default function PdrForm({
           </div>
           {/* ⭐ ที่อยู่จัดส่งตัวอย่าง — สวิตช์ "ส่งไปที่อยู่ลูกค้า" (ค่าตั้งต้นไม่เปิดให้) หรือพิมพ์เอง */}
           <div className="form-group col-span-2">
-            <span className={styles.fieldLabel}>ที่อยู่จัดส่งตัวอย่าง</span>
+            <span className={styles.fieldLabel}>{lab("shipTo")}</span>
             <SwitchRow
               on={value.shipToSameAsCustomer === "true"} disabled={disabled}
               onToggle={() => set({
@@ -853,7 +847,7 @@ export default function PdrForm({
           {/* ⭐ มูลค่าโปรเจกต์ — PDR กลิ่นเท่านั้น (กลิ่นมาก่อนสูตร ฝ่ายขายประมาณเอง · ชีตเสนอ #19) */}
           {usesBriefs && (
             <div className="form-group">
-              <label htmlFor="pdr-value">มูลค่าโปรเจกต์ (ประมาณ บาท)</label>
+              <label htmlFor="pdr-value">{lab("projectValue")}</label>
               <MoneyInput id="pdr-value" value={value.projectValue} disabled={disabled}
                 placeholder={FIELD.projectValue.placeholder}
                 onChange={(v) => set({ projectValue: v ?? "" })} />
@@ -861,18 +855,18 @@ export default function PdrForm({
           )}
           {usesBriefs && <div className="form-group" aria-hidden="true" />}
           <div className="form-group">
-            <label htmlFor="pdr-mood">Mood &amp; Tone ของแบรนด์</label>
+            <label htmlFor="pdr-mood">{lab("moodTone")}</label>
             <Textarea id="pdr-mood" rows={3} value={value.moodTone} disabled={disabled}
               placeholder="เช่น อบอุ่น · หรูหรา · สดชื่น"
               maxLength={cap("moodTone")} onChange={(e) => set({ moodTone: e.target.value })} />
           </div>
           <div className="form-group">
-            <label htmlFor="pdr-dir">ทิศทางของแบรนด์</label>
+            <label htmlFor="pdr-dir">{lab("brandDirection")}</label>
             <Textarea id="pdr-dir" rows={3} value={value.brandDirection} disabled={disabled}
               maxLength={cap("brandDirection")} onChange={(e) => set({ brandDirection: e.target.value })} />
           </div>
         </div>
-        <span className={styles.fieldLabel}>{FIELD.targetDemographic.group} — เปิดแล้วเขียนต่อ</span>
+        <span className={styles.fieldLabel}>{lab("target")} — เปิดแล้วเขียนต่อ</span>
         <TickAndWrite label={label("targetDemographic")} disabled={disabled} max={cap("targetDemographic")}
           value={value.targetDemographic} onChange={(v) => set({ targetDemographic: v })} />
         <TickAndWrite label={label("targetPsychographic")} disabled={disabled} max={cap("targetPsychographic")}
@@ -881,7 +875,7 @@ export default function PdrForm({
           value={value.targetPainpoint} onChange={(v) => set({ targetPainpoint: v })} />
         <div className="form-grid cols-2">
           <ChipPicker
-            label={FIELD.archetypes.label} options={BRAND_ARCHETYPES} disabled={disabled}
+            label={lab("archetypes")} options={BRAND_ARCHETYPES} disabled={disabled}
             value={archetypes} onChange={(v) => set({ archetypes: v })}
           >
             {BRAND_ARCHETYPES.filter((t) => archetypes.includes(t.value)).map((t) => (
@@ -905,7 +899,7 @@ export default function PdrForm({
       {show("brief") && usesBriefs && (
       <Section
         flat={rail}
-        title={`${group("brief").title}${briefs.length ? ` — ${briefs.length} ก้อน` : ""}`}
+        title={`${gt("brief")}${briefs.length ? ` — ${briefs.length} ก้อน` : ""}`}
         open={briefs.length > 0}
         progress={progressOf("brief")}
       >
@@ -913,12 +907,12 @@ export default function PdrForm({
           {/* ⭐ สินค้าที่จะใช้กลิ่น = 1.11 + "หัวน้ำหอมใช้กับ" ของฟอร์มเดิม (ชีตเสนอ #33) — หมวด 01/02 + อื่น ๆ พิมพ์เอง
               ⚠️ ยังเป็นต้นทางของแถว "ข้อกำหนดรายสินค้า" (เลือกได้เฉพาะหมวดที่อยู่ที่นี่) */}
           <CategoryPicker
-            label="สินค้าที่จะใช้กลิ่น" categories={categories} disabled={disabled}
+            label="สินค้าที่จะใช้กลิ่น" heading={lab("productKinds")} categories={categories} disabled={disabled}
             value={value.productKinds} onChange={(v) => set({ productKinds: v })}
             hint="เลือกหมวดแล้วกดเพิ่ม · ไม่มีในหมวด พิมพ์ในช่อง &quot;อื่น ๆ&quot; ข้างล่าง"
           />
           <div className="form-group col-span-2">
-            <label htmlFor="pdr-fragrance-use">สินค้าอื่น ๆ ที่จะใช้กลิ่น (ไม่มีในหมวด)</label>
+            <label htmlFor="pdr-fragrance-use">{lab("fragranceUse")}</label>
             <Input
               id="pdr-fragrance-use" value={value.fragranceUse || ""} disabled={disabled}
               placeholder="เช่น เทียนหอมในรถ · น้ำยาปรับผ้านุ่ม"
@@ -926,6 +920,7 @@ export default function PdrForm({
             />
           </div>
         </div>
+        <span className={styles.fieldLabel}>{lab("briefs")}</span>
         {canMerge && (
           <div className={styles.topicAction}>
             <Button
@@ -987,7 +982,7 @@ export default function PdrForm({
               </div>
             </div>
             <div className="form-group">
-              <label htmlFor={`brief-body-${i}`}>แนวทางกลิ่น / บรีฟกลิ่น</label>
+              <label htmlFor={`brief-body-${i}`}>{blab("brief")}</label>
               <Textarea
                 id={`brief-body-${i}`} rows={3} maxLength={BRIEF_LIMITS.brief}
                 value={brief.brief || ""} disabled={disabled}
@@ -997,11 +992,11 @@ export default function PdrForm({
             </div>
             <div className="form-grid cols-2">
               {[
-                ["likedNotes", "like", "ช่วงกลิ่นที่ชอบ", "เช่น Woody · Citrus · Tea"],
-                ["dislikedNotes", "dis", "กลิ่นที่ไม่ชอบ", "เช่น หวานจัด · ฉุน · แป้ง"],
-              ].map(([key, id, text, ph]) => (
+                ["likedNotes", "like", "เช่น Woody · Citrus · Tea"],
+                ["dislikedNotes", "dis", "เช่น หวานจัด · ฉุน · แป้ง"],
+              ].map(([key, id, ph]) => (
                 <div className="form-group" key={key}>
-                  <label htmlFor={`brief-${id}-${i}`}>{text}</label>
+                  <label htmlFor={`brief-${id}-${i}`}>{blab(key)}</label>
                   <Textarea
                     id={`brief-${id}-${i}`} rows={2} value={brief[key] || ""} disabled={disabled}
                     maxLength={BRIEF_LIMITS[key]} placeholder={ph}
@@ -1010,7 +1005,7 @@ export default function PdrForm({
                 </div>
               ))}
               <div className="form-group col-span-2">
-                <label htmlFor={`brief-insp-${i}`}>{PDR_BRIEF_LABELS.inspiration.paper}</label>
+                <label htmlFor={`brief-insp-${i}`}>{blab("inspiration")}</label>
                 <Textarea
                   id={`brief-insp-${i}`} rows={2} value={brief.inspiration || ""} disabled={disabled}
                   maxLength={BRIEF_LIMITS.inspiration}
@@ -1019,7 +1014,7 @@ export default function PdrForm({
               </div>
             </div>
             <div className="form-group">
-              <span className={styles.fieldLabel}>Performance</span>
+              <span className={styles.fieldLabel}>{blab("performance")}</span>
               <div className={styles.mentionPicker}>
                 {SCENT_PERFORMANCE.map((t) => {
                   const on = (brief.performance || []).includes(t.value);
@@ -1037,7 +1032,7 @@ export default function PdrForm({
             </div>
             {/* ⭐ ทดสอบ / วิจัย = เลือก + รายละเอียด (ชีตเสนอ #35–36) · บรีฟเดิมที่มีแต่ข้อความยังเห็นช่องรายละเอียด */}
             <div className="form-group">
-              <span className={styles.fieldLabel}>ทดสอบ / วิจัย</span>
+              <span className={styles.fieldLabel}>{blab("research")}</span>
               <Segmented
                 selection="radio" ariaLabel={`ทดสอบ / วิจัย ของบรีฟ ${brief.label || i + 1}`}
                 options={segmentOptions(PDR_RESEARCH_MODES)}
@@ -1057,7 +1052,7 @@ export default function PdrForm({
         ))}
         {/* ⭐ ตัวอย่างแบรนด์ + Value Proposition ย้ายมาจาก 2.9 / 2.10 (ชีตเสนอ #30–31) — ของทั้งใบ ไม่ใช่รายกลิ่น */}
         <div className="form-group col-span-2">
-          <label htmlFor="pdr-sample">ตัวอย่างแบรนด์ / กลิ่นที่ชอบ</label>
+          <label htmlFor="pdr-sample">{lab("brandSample")}</label>
           <Textarea
             id="pdr-sample" rows={3}
             value={value.brandSample} disabled={disabled}
@@ -1065,7 +1060,7 @@ export default function PdrForm({
             maxLength={cap("brandSample")} onChange={(e) => set({ brandSample: e.target.value })}
           />
         </div>
-        <span className={styles.fieldLabel}>Value Proposition — เปิดแล้วเขียนต่อ</span>
+        <span className={styles.fieldLabel}>{lab("vp")} — เปิดแล้วเขียนต่อ</span>
         {["vpAttribute", "vpBenefit", "vpValue"].map((key) => (
           <TickAndWrite
             key={key} label={label(key)} disabled={disabled} max={cap(key)}
@@ -1076,9 +1071,9 @@ export default function PdrForm({
       )}
 
       {show("brief") && pickScent && (
-      <Section flat={rail} title={group("brief").title} note={group("brief").note} open progress={progressOf("brief")}>
+      <Section flat={rail} title={gt("brief")} note={group("brief").note} open progress={progressOf("brief")}>
         <div className="form-group">
-          <label htmlFor="pdr-formula-brief">{FIELD.formulaBrief.label} <b>*</b></label>
+          <label htmlFor="pdr-formula-brief">{lab("formulaBrief")} <b>*</b></label>
           <Textarea
             id="pdr-formula-brief" rows={4} value={value.formulaBrief || ""} disabled={disabled}
             placeholder="รูปแบบสินค้าที่ต้องการ · เนื้อสัมผัส · ข้อจำกัดของเนื้อสาร · สิ่งที่ลูกค้าเน้น"
@@ -1086,11 +1081,11 @@ export default function PdrForm({
           />
         </div>
         <ChipPicker
-          label="Performance" options={SCENT_PERFORMANCE} disabled={disabled}
+          label={lab("performance")} options={SCENT_PERFORMANCE} disabled={disabled}
           value={value.performance} onChange={(v) => set({ performance: v })}
         />
         <div className="form-group">
-          <span className={styles.fieldLabel}>ทดสอบ / วิจัย</span>
+          <span className={styles.fieldLabel}>{lab("research")}</span>
           <Segmented
             selection="radio" ariaLabel="ทดสอบ / วิจัย"
             options={segmentOptions(PDR_RESEARCH_MODES)}
@@ -1112,11 +1107,11 @@ export default function PdrForm({
 
       {/* ── ข้อกำหนดผลิตภัณฑ์ / ราคา (ชีตเสนอ #37–#46) ─────────────────────────── */}
       {show("spec") && (
-      <Section flat={rail} title={group("spec").title} progress={progressOf("spec")}>
+      <Section flat={rail} title={gt("spec")} progress={progressOf("spec")}>
         <div className="form-grid cols-2">
           {pickScent && (
             <CategoryPicker
-              label="สินค้าที่ขอพัฒนา" categories={categories} disabled={disabled}
+              label="สินค้าที่ขอพัฒนา" heading={lab("productKinds")} categories={categories} disabled={disabled}
               value={value.productKinds} onChange={(v) => set({ productKinds: v })}
               hint="เลือกหมวดที่จะพัฒนาสูตรแล้วกดเพิ่ม — รายการข้างล่างเลือกได้เฉพาะหมวดที่อยู่ที่นี่"
             />
@@ -1131,11 +1126,13 @@ export default function PdrForm({
             scents={scents}
             customerId={customerId}
             dealChosen={dealChosen}
+            numbers={num.target}
+            heading={lab("targets")}
           />
           {legacySpec.length > 0 && (
             <div className="form-group col-span-2">
               <small className={styles.hint}>
-                ใบนี้มีข้อ 2.4–2.7 ที่บันทึกไว้แบบเดิม (ทั้งใบ): {legacySpec.join(" · ")} — กรอกใหม่รายสินค้าด้านบนได้
+                ใบนี้มีสเปกที่บันทึกไว้แบบฟอร์มเดิม (ทั้งใบ): {legacySpec.join(" · ")} — กรอกใหม่รายสินค้าด้านบนได้
               </small>
               <div className={styles.topicAction}>
                 <Button
@@ -1153,15 +1150,15 @@ export default function PdrForm({
 
       {/* ── บรรจุภัณฑ์ — PDR สูตรเท่านั้น (ชีตเสนอ #47–#49) ──────────────────────── */}
       {show("pack") && pickScent && (
-      <Section flat={rail} title={group("pack").title} progress={progressOf("pack")}>
+      <Section flat={rail} title={gt("pack")} progress={progressOf("pack")}>
         <div className="form-grid cols-2">
           <ChipPicker
-            label={FIELD.packagingForms.label} options={PDR_PACKAGING_FORMS} disabled={disabled}
+            label={lab("packagingForms")} options={PDR_PACKAGING_FORMS} disabled={disabled}
             value={value.packagingForms} onChange={(v) => set({ packagingForms: v })}
           />
           <div className="form-group col-span-2">
             <label htmlFor="pdr-pack-other">
-              รายละเอียดบรรจุภัณฑ์{pdrFieldVisible(FIELD.packagingFormsOther, value) ? <> <b>*</b></> : ""}
+              {lab("packagingFormsOther")}{pdrFieldVisible(FIELD.packagingFormsOther, value) ? <> <b>*</b></> : ""}
             </label>
             <Input id="pdr-pack-other" value={value.packagingFormsOther || ""} disabled={disabled}
               placeholder={FIELD.packagingFormsOther.placeholder}
@@ -1169,7 +1166,7 @@ export default function PdrForm({
             <small className={styles.hint}>บังคับเมื่อเลือก &ldquo;อื่น ๆ&rdquo;</small>
           </div>
           <div className="form-group">
-            <span className={styles.fieldLabel}>{label("packagingArtwork")}</span>
+            <span className={styles.fieldLabel}>{lab("packagingArtwork")}</span>
             <SwitchRow
               on={value.packagingArtwork === "has"} disabled={disabled}
               onToggle={() => set({ packagingArtwork: value.packagingArtwork === "has" ? "none" : "has" })}
@@ -1186,16 +1183,16 @@ export default function PdrForm({
 
       {/* ── เอกสาร + ไฟล์ (ชีตเสนอ #50–#55) ─────────────────────────────────────── */}
       {show("doc") && (
-      <Section flat={rail} title={group("doc").title} note={group("doc").note} progress={progressOf("doc")}>
+      <Section flat={rail} title={gt("doc")} note={group("doc").note} progress={progressOf("doc")}>
         <div className="form-group col-span-2">
-          <span className={styles.fieldLabel}>เอกสารที่ได้อยู่แล้ว (ไม่ต้องติ๊ก)</span>
+          <span className={styles.fieldLabel}>{lab("docsAuto")}</span>
           <div className={styles.mentionPicker}>
             {PDR_DOCS_AUTO[kind].map((d) => <Tag key={d} label={`✓ ${d}`} tone="success" />)}
           </div>
         </div>
         {usesBriefs ? (
           <div className="form-group">
-            <span className={styles.fieldLabel}>Allergen</span>
+            <span className={styles.fieldLabel}>{lab("allergen")}</span>
             <SwitchRow
               on={value.allergen === "true"} disabled={disabled}
               onToggle={() => set({ allergen: value.allergen === "true" ? "false" : "true" })}
@@ -1206,9 +1203,9 @@ export default function PdrForm({
           </div>
         ) : (
           <div className="form-grid cols-2">
-            <Derived label="Allergen" value="ขอในใบพัฒนากลิ่น (PDR กลิ่น)" from="" />
+            <Derived label={lab("allergen")} value="ขอในใบพัฒนากลิ่น (PDR กลิ่น)" from="" />
             <Derived
-              label="จดแจ้ง อย. (ตามหมวดสินค้า)" from="เพิ่มรายการสินค้าก่อน ระบบบอกตามหมวด"
+              label={lab("fda")} from="เพิ่มรายการสินค้าก่อน ระบบบอกตามหมวด"
               value={fdaRows.length
                 ? fdaRows.map((r) => `${r.state?.categoryLabel || r.code}: ${r.state ? r.state.label : "ยังไม่รู้"}`).join(" · ")
                 : ""}
@@ -1216,7 +1213,7 @@ export default function PdrForm({
           </div>
         )}
         <TagListInput
-          id="pdr-doc-tags" label={FIELD.docTags.label} disabled={disabled}
+          id="pdr-doc-tags" label={lab("docTags")} disabled={disabled}
           value={value.docTags} onChange={(v) => set({ docTags: v })}
           suggestions={PDR_DOC_TAG_SUGGESTIONS} max={FIELD.docTags.itemMax}
         />
@@ -1239,7 +1236,7 @@ export default function PdrForm({
           </div>
         )}
         <div className="form-group col-span-2">
-          <label htmlFor="pdr-special">{FIELD.specialRequirements.label}</label>
+          <label htmlFor="pdr-special">{lab("specialRequirements")}</label>
           <Textarea
             id="pdr-special" rows={2}
             value={value.specialRequirements} disabled={disabled}
@@ -1252,7 +1249,7 @@ export default function PdrForm({
 
       {/* ── ผู้เซ็นบนเอกสาร (ม-45 · mig 0221) — ชื่อบนกระดาษ ไม่ใช่สิทธิ์ในระบบ ─────────── */}
       {show("signers") && (
-      <Section flat={rail} title={group("signers").title} note={group("signers").note} progress={progressOf("signers")}>
+      <Section flat={rail} title={gt("signers")} note={group("signers").note} progress={progressOf("signers")}>
         {SECTION.signers.fields.map((f) => {
           const picks = f.roles?.length
             ? people.filter((p) => f.roles.includes(p.role)).map((p) => p.name).filter(Boolean)
