@@ -355,7 +355,7 @@ function productBlock(row, index, { categoryName, scentSource, num }) {
   return `<section class="briefBlock prodBlock">
     <div class="briefLeft">
       <h4>${esc(prodTitle(row, index, { categoryName, num }))}</h4>
-      <p class="briefText">${cell(pdrTargetSizeText(row))}</p>
+      ${pdrTargetSizeText(row) ? `<p class="briefText">${esc(pdrTargetSizeText(row))}</p>` : ''}
     </div>
     <div class="briefRight prodRight">${prodSubs(row, { scentSource, num }).map(sub).join('')}</div>
   </section>`;
@@ -381,8 +381,10 @@ function productCost(row, { scentSource, num, categoryName = (c) => c, index = 0
     pending = null;
   }
   if (pending != null) right += pending;
+  // ขนาด · จำนวนใต้หัวกล่อง พิมพ์เฉพาะเมื่อมีค่า (PDR กลิ่นไม่ถามขนาด — N/A ใต้หัวกล่องอ่านเหมือนลืมกรอก)
+  const size = pdrTargetSizeText(row);
   const left = textLines(prodTitle(row, index, { categoryName, num }), PROD_LEFT_MM, { pt: 8.6 }) * H4_MM + 1.2
-    + textLines(pdrTargetSizeText(row), PROD_LEFT_MM) * BODY_MM + 1.6;
+    + (size ? textLines(size, PROD_LEFT_MM) * BODY_MM + 1.6 : 0);
   return Math.max(left, right) + BRIEF_CHROME_MM + 2;
 }
 
