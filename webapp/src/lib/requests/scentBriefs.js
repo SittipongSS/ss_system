@@ -18,6 +18,10 @@ import {
 // เพดานเดียวกับบรรทัดคำร้อง — ใบที่ขอเป็นร้อยกลิ่นคือข้อมูลผิด ไม่ใช่งานจริง
 export const MAX_SCENT_BRIEFS = 40;
 
+// ทดสอบ / วิจัยของบรีฟ (ฟอร์มใหม่ · mig 0444) — ชุดเดียวกับ `PDR_RESEARCH_MODES` ใน pdrFields.js
+// ⚠️ ประกาศ key ซ้ำที่นี่เพราะ pdrFields import ไฟล์นี้ทางอ้อมไม่ได้ (ด่านล้วนต้องไม่ลาก registry ทั้งก้อน) — เทสต์คุมให้ตรงกัน
+export const RESEARCH_MODE_VALUES = Object.freeze(['none', 'internal', 'external']);
+
 // ความยาวตาม CHECK ของ 0213 — หรือ **แคบกว่า** ได้ ห้ามหลวมกว่า
 // ⭐ researchTopic / scentotypeNote 500 → 200 (มติผู้ใช้ 2026-09-11) — สองช่องนี้เป็น
 //    ช่องบรรทัดเดียว เพดาน 500 ทำให้พิมพ์ยาวจนล้นกล่องบนกระดาษ · วัด prod ก่อนแคบลง:
@@ -49,6 +53,7 @@ export function briefHasContent(brief = {}) {
   for (const key of TEXT_FIELDS) {
     if (String(brief[key] ?? '').trim()) return true;
   }
+  if (String(brief.researchMode ?? '').trim()) return true;
   return (brief.performance || []).length > 0;
 }
 
@@ -156,6 +161,15 @@ export function normalizeScentBriefs(input, { scentCount = null } = {}) {
     const perf = normalizeChoices(raw.performance, SCENT_PERFORMANCE_VALUES, at, 'Performance');
     if (perf.error) return { briefs: [], error: perf.error };
     brief.performance = perf.value;
+
+    /* ⭐ ฟอร์มใหม่ (mig 0444 · ชีตเสนอ #35) — ทดสอบ / วิจัย: เลือก + รายละเอียด (`researchTopic` เดิม)
+       ⚠️ ว่าง = บรีฟเดิมที่ยังไม่เคยตอบข้อนี้ → รายละเอียดเดิมอยู่ครบ · "ไม่ต้องทดสอบ" = ล้างรายละเอียด */
+    const researchMode = String(raw.researchMode ?? '').trim();
+    if (researchMode && !RESEARCH_MODE_VALUES.includes(researchMode)) {
+      return { briefs: [], error: `${at}: ตัวเลือกทดสอบ / วิจัยไม่ถูกต้อง` };
+    }
+    brief.researchMode = researchMode || null;
+    if (researchMode === 'none') brief.researchTopic = null;
 
     /* ⭐ กลิ่นตั้งต้นที่บรีฟนี้ขอให้แก้ (ม-164 PR-4 · mig 0436) — id ล้วน · เป็นของลูกค้าเดียวกันไหม route ตรวจกับฐาน
        (`briefSourceScentError`) · บังคับเมื่อใบขายแก้ไขกลิ่นล้วนตอนส่ง (`briefSourceMissingError`) */

@@ -27,6 +27,8 @@ test('แถวปกติ — สวิตช์เปิดแล้วเก
     fOn: true, fNote: 'เข้มข้น 20%', fPricePerKg: 1200.5,
     fbOn: false, fbNote: null, fbPricePerKg: null,
     pricePerUnit: 590,
+    // ฟอร์มใหม่ (mig 0444) — ไม่ได้ส่งมา = ว่าง
+    retailPricePerUnit: null, concentration: null, colorMode: null,
     ...BLANK_SPEC,
   });
 });
@@ -110,6 +112,8 @@ test('ทางกลับ: แถวจาก DB → ค่าฟอร์ม 
     fOn: true, fNote: '', fPricePerKg: '1200.5',
     fbOn: false, fbNote: '', fbPricePerKg: '',
     pricePerUnit: '590',
+    // แถวเก่า (ก่อน 0444) ไม่มีช่องของฟอร์มใหม่ — ว่าง
+    retailPricePerUnit: '', concentration: '', colorMode: '',
     // แถวเก่า (ก่อน 0352) ไม่มีสเปก — ตัวเลขว่าง · หน่วยตั้งต้นรอไว้ (ไม่ถูกบันทึกจนกว่าจะมีตัวเลข)
     scentId: '', moqValue: '', moqUnit: 'ชิ้น', texture: '', color: '',
     sizeValue: '', sizeUnit: 'ml', qtyValue: '', qtyUnit: 'ชิ้น', note: '',

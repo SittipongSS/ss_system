@@ -116,6 +116,9 @@ export function RequestDueUrgentFields({
   hideDue = false,
   // คำอธิบายใต้วันรับผล — ไม่ส่ง = ประโยคเดิม (ใบที่มีวันเข้าพื้นที่ด้วย) · `false` = ไม่มีคำอธิบาย (ไม่มีวันเข้าให้เทียบ)
   resultDueHint = null,
+  /* ⭐ **ใบ PDR: ระบบคำนวณด่วนเอง** (ฟอร์มใหม่ · มติเจ้าของ 17/12/2026) — ผลของ `pdrUrgency()` ·
+     ส่งมา = ป้าย ด่วน / ไม่ด่วน แทนสวิตช์ + ช่องเหตุผล (server ทับค่าด้วยตัวคำนวณเดียวกัน) · ไม่ส่ง = หน้าตาเดิม */
+  urgentAuto = null,
 }) {
   const set = (patch) => onChange?.({ ...value, ...patch });
 
@@ -167,6 +170,21 @@ export function RequestDueUrgentFields({
           )}
         </div>
       )}
+      {urgentAuto && (
+        <div className="form-group col-span-2">
+          <span className={styles.fieldLabel}>งานด่วน (ระบบคำนวณ)</span>
+          <div className={styles.switchRow}>
+            <span
+              className={`ui-badge ${urgentAuto.state === "urgent" ? styles.urgentTag : ""}`}
+              data-tone={urgentAuto.state === "urgent" ? undefined : "neutral"}
+            >
+              {urgentAuto.state === "urgent" ? <><Flame size={12} aria-hidden="true" /> ด่วน</> : urgentAuto.state === "normal" ? "ไม่ด่วน" : "ยังคำนวณไม่ได้"}
+            </span>
+          </div>
+          <small className={styles.hint}>{urgentAuto.text}</small>
+        </div>
+      )}
+      {!urgentAuto && (
       <div className="form-group">
         <span className={styles.fieldLabel}>ความเร่งด่วน</span>
         {/* ⭐ **สวิตช์ ไม่ใช่ checkbox** (มติผู้ใช้ 2026-08-09 · กติกาคอนโทรล v2
@@ -183,10 +201,12 @@ export function RequestDueUrgentFields({
           </button>
         </div>
       </div>
+      )}
       {/* ⭐ **ด่วนแล้วต้องบอกว่าทำไม** (mig 0222) — ฟอร์มกระดาษ FM-RD-01 เขียนบนหัวว่า
           "หากเป็นงานด่วน กรุณาระบุคำว่าด่วน และวันที่ต้องการ พร้อมแจ้งเหตุผล"
-          ⚠️ ติ๊กด่วนได้ฟรีเมื่อไร ทุกใบก็ด่วนภายในสองเดือน แล้วธงนั้นเลิกมีความหมาย */}
-      {value.urgent && (
+          ⚠️ ติ๊กด่วนได้ฟรีเมื่อไร ทุกใบก็ด่วนภายในสองเดือน แล้วธงนั้นเลิกมีความหมาย
+          ⚠️ ใบ PDR ไม่มีช่องนี้แล้ว — ระบบคำนวณ (`urgentAuto`) และเขียนเหตุผลเอง */}
+      {value.urgent && !urgentAuto && (
         <div className="form-group col-span-2">
           <label htmlFor={`${idPrefix}-urgent-why`}>เหตุผลที่เป็นงานด่วน *</label>
           <Textarea

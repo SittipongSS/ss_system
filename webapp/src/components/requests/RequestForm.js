@@ -50,6 +50,8 @@ import PdrForm from "@/components/requests/PdrForm";
 import { confirmAction } from "@/components/ui/ConfirmDialog";
 import { pdrRailSections } from "@/lib/requests/pdrFields";
 import { emptyPdr, pdrContext, pdrFormContext } from "@/lib/requests/pdrFields";
+import { pdrUrgency } from "@/lib/requests/pdrUrgency";
+import { businessDayKey } from "@/lib/datePeriods";
 import {
   PLANNED_REQUEST_DEPTS, requestOptionalRefs, defaultRequestDept,
   REQUEST_DEPTS, REQUEST_DEPT_LABELS,
@@ -292,6 +294,8 @@ export default function RequestForm({
   variantsOff = [],
   variantsPending = false,
   requestId = null,
+  /* ⭐ วันยื่นของใบ (โหมดแก้) — งานด่วนของใบ PDR นับจากวันยื่น ไม่ใช่วันนี้ (ตัวเดียวกับ server · `pdrUrgency.js`) */
+  submittedAt = null,
   variantAskedOnly = false,
   /* ── โหมดแก้: ของที่หน้าคำร้องรู้จากแถวที่บันทึกแล้ว ฟอร์มไม่มีทางรู้เอง (UAT S4 รอบ 4) — ฝั่งสร้างไม่ส่ง = ค่าตั้งต้น ──
      `savedVariant`       วิธีที่ **บันทึกไว้บนใบ** — ไทล์ของวิธีที่สวิตช์ปิดยังวาดตราบที่ใบถืออยู่ แม้ฟอร์มสลับไปแล้ว
@@ -529,7 +533,8 @@ export default function RequestForm({
   // controlled ทั้งหมดผ่าน `value/onChange` เหมือนเดิม · เก็บไว้ในนี้เพื่อให้ข้อความ
   // "ยังขาดอะไร" กระโดดไปแท็บนั้นได้ (ผู้เรียกไม่ต้องรู้จักแท็บ)
   const [tab, setTab] = useState("work");
-  const [pdrSection, setPdrSection] = useState("request");
+  // ⭐ ฟอร์มใหม่ (18/12/2026) — หมวดแรกคือ "ประเภทงาน + กำหนดการ" (ข้อมูลอ้างอิงเป็นของระบบเติม อ่านทีหลังได้)
+  const [pdrSection, setPdrSection] = useState("job");
   // ⚠️ ตัวที่ "เลือกค้างไว้" ยังไม่ใช่ข้อมูลของคำร้อง — มันเข้า `value.productIds`
   // ตอนกด "เพิ่ม" เท่านั้น · เก็บไว้ในนี้เพื่อให้ฟอร์มยัง controlled ล้วนเหมือนเดิม
   const [fgPick, setFgPick] = useState("");
@@ -575,9 +580,18 @@ export default function RequestForm({
   const requiredFilled = formTabs.reduce((n, t) => n + t.required.filled, 0);
   const railSections = hasPdr
     ? pdrRailSections(value.pdr || {}, value.briefs || [], value.pdrTargets || [], {
-      withBriefs: requestUsesScentBriefs(value),
+      scentSource: requestPdrScentSource(value) || "briefs",
     })
     : [];
+  /* ⭐ งานด่วนของใบ PDR — ระบบคำนวณจากประเภทงาน + วันที่ต้องการรับงาน (มติเจ้าของ 17/12/2026 · `pdrUrgency.js`)
+     ⚠️ ป้ายบนจอเท่านั้น — server คิดใหม่ด้วยตัวเดียวกันตอนบันทึก/ยื่น (ใบที่ยื่นแล้วนับจากวันยื่น) */
+  const submittedDay = submittedAt ? businessDayKey(submittedAt) : null;
+  const pdrUrgencyNow = hasPdr ? pdrUrgency({
+    scentSource: requestPdrScentSource(value) || "briefs",
+    jobType: (value.pdr || {}).requestType || "",
+    dueDate: value.requestedDueDate || "",
+    today: submittedDay,
+  }) : null;
   /* ⭐ ค่าที่ PdrForm แสดงเป็นช่องเส้นประ — โหมดแก้ใช้ก้อนที่ **server ประกอบ** (`pdrContext`
      ของใบ) เพราะหน้ารายละเอียดไม่ได้โหลดทะเบียนลูกค้า/โครงการมาทั้งชุด · 🐞 เดิมคำนวณ
      ฝั่งจอทั้งสองโหมด ⇒ โหมดแก้ได้ผู้ติดต่อ/ที่อยู่เป็นเส้นประ ทั้งที่หน้าอ่านข้างบนมีครบ
@@ -588,7 +602,7 @@ export default function RequestForm({
     serverContext: isEdit ? pdrContextOfRequest : null,
     soScentCount: scentCount,
   });
-  const activeRail = railSections.some((r) => r.key === pdrSection) ? pdrSection : "request";
+  const activeRail = railSections.some((r) => r.key === pdrSection) ? pdrSection : (railSections[0]?.key || "job");
 
   /* หัวข้อของฝ่ายนี้ จัดกลุ่มตามตระกูล — ลำดับกลุ่มมาจากลำดับของ `kindsForDept`
      (ทะเบียนเรียงให้แล้ว) ไม่ใช่ลำดับตัวอักษร */
@@ -1541,6 +1555,7 @@ export default function RequestForm({
             /* ม-164 PR-4 — บรีฟ "แก้จากกลิ่น": บังคับเมื่อ SO หลักขายแก้ไขกลิ่นล้วน · กลิ่นของใบเดิมขึ้นก่อน */
             sourceRequired={briefSourceRequired(selectedSo?.lines || lockedRefs.salesOrderLines || [])}
             preferScentIds={continueScentIds}
+            urgency={pdrUrgencyNow}
           />
         </SectionRail>
       )}
@@ -1551,6 +1566,8 @@ export default function RequestForm({
         {/* ⭐ ช่องเดียวกับที่โมดัล "แก้ไข" ใช้ — ห้ามวางซ้ำที่นี่ */}
         <RequestDueUrgentFields
           value={value} onChange={onChange} disabled={disabled}
+          /* ⭐ ใบ PDR: ป้ายด่วนจากระบบแทนสวิตช์ + เหตุผล (มติเจ้าของ 17/12/2026) */
+          urgentAuto={pdrUrgencyNow}
           /* ป้าย/คำอธิบายมาจากทะเบียนหัวข้อ — ทะเบียนเติมค่ากลางให้ครบทุกคีย์แล้ว */
           dueLabel={copy.dueLabel}
           /* ป้าย "(บังคับ)" ของวันแรกถามตัวเดียวกับเกจ (`requestDueRequired`) — ยังไม่เลือกวิธี = ช่องยังกรอกได้แต่ยังไม่บังคับ

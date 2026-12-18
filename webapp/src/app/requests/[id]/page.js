@@ -2183,6 +2183,7 @@ export default function RequestDetailPage() {
                ของ GET ใบนี้ (ไม่มี `variantsPending`) · ใบมี id แล้ว ⇒ บล็อกไฟล์บังคับในฟอร์มอัปทันที (`requestId`)
                · หลังส่ง `variant` คือ "สิ่งที่ฝ่ายขายขอ" ไม่ใช่ตัวเลือก (`variantAskedOnly` — ด่านสถานะอยู่ที่ variantSwitch) */
             requestId={req.id}
+            submittedAt={req.submittedAt || null}
             onAttachmentsChange={onAttachmentsChange}
             attachmentsReloadKey={attachmentsReloadKey}
             variantsOff={surveyVariantsOff(req.drawingMethodEnabled)}

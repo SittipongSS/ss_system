@@ -58,6 +58,23 @@ export const PDR_TARGET_LABELS = Object.freeze({
   price: { no: '2.3', label: 'Target Price / Unit (ราคาขาย บาท/ชิ้น)' },
 });
 
+/* ── ฟอร์มใหม่ (FM-RD-01 ฉบับเสนอ · mig 0444 · มติเจ้าของ 17–18/12/2026) ───────────────────
+   ⭐ ความเข้มข้นน้ำหอม (ชีตเสนอ #43) — เฉพาะหมวดน้ำหอมตัว · ป้าย "Parfum (Extrait)" ตามมติ 17/12
+   ⭐ สี = เลือก แต่ง / ไม่แต่ง + ระบุสี (ชีตเสนอ #44–45) · `colorMode` ว่าง = ใบเดิม (มีแต่ข้อความสี) */
+export const PDR_CONCENTRATIONS = Object.freeze([
+  { value: 'edc', label: 'EDC' },
+  { value: 'edt', label: 'EDT' },
+  { value: 'edp', label: 'EDP' },
+  { value: 'parfum', label: 'Parfum (Extrait)' },
+]);
+export const PDR_COLOR_MODES = Object.freeze([
+  { value: 'none', label: 'ไม่แต่งสี' },
+  { value: 'tinted', label: 'แต่งสี' },
+]);
+// หมวดที่ถามความเข้มข้น — น้ำหอมสำหรับผิวกาย · น้ำหอม (ห้ามจำหน่าย) (ชุดเดียวกับต้นแบบ 17/12)
+export const PDR_PERFUME_CATEGORY = /^01-0(02|15)$/;
+export const pdrTargetIsPerfume = (row = {}) => PDR_PERFUME_CATEGORY.test(String(row.categoryCode || ''));
+
 /**
  * ค่าหนึ่งข้อของสเปกรายสินค้า → ข้อความอ่านออก (ว่าง = '') — ใช้ร่วม จอสรุป · เอกสาร · เธรด
  * ⚠️ ตัวเลขผ่าน `fmtNumber` (คั่นหลักพัน) · ตัวเลือกพิมพ์ป้าย ไม่ใช่ key ที่เก็บ
@@ -113,6 +130,53 @@ export function pdrTargetFacts(row = {}, { scentSource = null } = {}) {
   return facts;
 }
 
+/**
+ * สินค้าหนึ่งแถว → ข้อของ **ฟอร์มใหม่** สำหรับจอ (ฟอร์มกรอก · หน้ารายละเอียด) — `[{ key, label, value }]`
+ *
+ * ⭐ ป้าย/ช่องตามชนิด PDR (ชีตเสนอ FM-RD-01 · มติเจ้าของ 17–18/12/2026):
+ *   PDR กลิ่น ('briefs') — Target cost F · ราคาที่ S&S ขาย · MOQ · สีหัวน้ำหอม · หมายเหตุ
+ *   PDR สูตร ('registry') — กลิ่น · cost F / FB · ราคาที่ S&S ขาย · ราคาขายปลีก · MOQ · ลักษณะเนื้อ ·
+ *     ความเข้มข้น (หมวดน้ำหอม) · สีเนื้อ · ขนาดบรรจุ · หมายเหตุ
+ * ⚠️ ช่องที่ฟอร์มใหม่ไม่ถามกับชนิดนั้น (เช่น FB ของ PDR กลิ่น · จำนวนต่อกลิ่น) **ขึ้นเมื่อแถวเดิมมีค่า** เท่านั้น
+ * ⚠️ กระดาษงวด 2 ยังใช้ `pdrTargetFacts` (เลขข้อแบบเดิม) — ตัวนี้ของจอเท่านั้น
+ */
+export function pdrTargetScreenFacts(row = {}, { scentSource = 'briefs', scentText = null } = {}) {
+  const formula = scentSource === 'registry';
+  const has = (v) => v != null && String(v).trim() !== '';
+  const money = (v, unit) => (has(v) ? `${fmtNumber(String(v).replace(/,/g, ''))} ${unit}` : '');
+  const spec = (key) => pdrTargetSpecText(PDR_TARGET_SPEC.find((f) => f.key === key), row);
+  const labelIn = (list, v) => list.find((o) => o.value === v)?.label || (has(v) ? String(v) : '');
+  const cost = (kind) => {
+    const k = PDR_TARGET_KINDS.find((x) => x.key === kind);
+    if (!row[k.onField]) return '';
+    return [money(row[k.priceField], 'บาท/Kg'), String(row[k.noteField] ?? '').trim()].filter(Boolean).join(' · ');
+  };
+  const color = [labelIn(PDR_COLOR_MODES, row.colorMode), String(row.color ?? '').trim()].filter(Boolean).join(' · ');
+  const facts = [];
+  const push = (key, label, value, { always = true } = {}) => {
+    if (always || has(value)) facts.push({ key, label, value: value || '' });
+  };
+  if (formula) {
+    push('scent', 'กลิ่น (จากทะเบียน)', scentText ?? (row.scentCode || row.scentName
+      ? registryLabel({ code: row.scentCode, name: row.scentName, date: row.scentProducedAt })
+      : String(row.scentId ?? '').trim()));
+  }
+  push('costF', 'Target cost หัวน้ำหอม F (บาท/Kg)', cost('f'));
+  push('costFB', 'Target cost เนื้อสาร FB (บาท/Kg)', cost('fb'), { always: formula });
+  push('price', 'ราคาที่ S&S ขายลูกค้า / หน่วย', money(row.pricePerUnit, 'บาท'));
+  push('retail', 'ราคาขายปลีกของลูกค้า / หน่วย', money(row.retailPricePerUnit, 'บาท'), { always: formula });
+  push('moq', 'จำนวนที่คาดว่าจะผลิต (MOQ)', spec('moq'));
+  push('texture', 'ลักษณะเนื้อ', spec('texture'), { always: formula });
+  push('concentration', 'ความเข้มข้นน้ำหอม', labelIn(PDR_CONCENTRATIONS, row.concentration),
+    { always: formula && pdrTargetIsPerfume(row) });
+  push('color', formula ? 'สีเนื้อ' : 'สีหัวน้ำหอม', color);
+  push('size', 'ขนาดบรรจุ', spec('size'), { always: formula });
+  // ⭐ "จำนวนต่อกลิ่น" รวมเข้า MOQ ในฟอร์มใหม่ (ชีตเสนอ #41) — ใบเดิมที่กรอกไว้ยังเห็น
+  push('qty', 'จำนวนต่อกลิ่น (ฟอร์มเดิม)', spec('qty'), { always: false });
+  push('note', 'หมายเหตุ', spec('note'));
+  return facts;
+}
+
 /** หัวของสินค้าหนึ่งแถว — "ขนาด · จำนวน" ไว้ต่อท้ายชื่อหมวด (หมวดซ้ำได้ ⇒ ต้องมีตัวแยก) */
 export function pdrTargetSizeText(row = {}) {
   const size = PDR_TARGET_SPEC.find((f) => f.key === 'size');
@@ -143,6 +207,10 @@ export const emptyPdrTarget = (categoryCode = '') => ({
   fbNote: '',
   fbPricePerKg: '',
   pricePerUnit: '',
+  // ฟอร์มใหม่ (mig 0444)
+  retailPricePerUnit: '',
+  concentration: '',
+  colorMode: '',
   ...Object.fromEntries(PDR_TARGET_SPEC.flatMap((f) => (f.type === 'amount'
     ? [[f.valueField, ''], [f.unitField, f.defaultUnit]]
     : [[f.field, '']]))),
@@ -161,6 +229,9 @@ export function pdrTargetValuesFrom(row = {}) {
     fbNote: text(row.fbNote),
     fbPricePerKg: text(row.fbPricePerKg),
     pricePerUnit: text(row.pricePerUnit),
+    retailPricePerUnit: text(row.retailPricePerUnit),
+    concentration: text(row.concentration),
+    colorMode: text(row.colorMode),
     scentId: text(row.scentId),
     ...Object.fromEntries(PDR_TARGET_SPEC.flatMap((f) => (f.type === 'amount'
       // ⚠️ หน่วยว่างในแถวเก่า = ใช้หน่วยตั้งต้น (ตัวเลขว่างอยู่ดี ไม่มีอะไรถูกเขียนแทน)
@@ -251,6 +322,18 @@ export function normalizePdrTargets(input, { categoryCodes = null, pickScent = f
     if (unit.error) return { targets: [], error: unit.error };
     row.pricePerUnit = unit.value;
 
+    /* ⭐ ฟอร์มใหม่ (mig 0444) — ราคาขายปลีกของลูกค้า · ความเข้มข้น · แต่ง/ไม่แต่งสี
+       ⚠️ ชุดค่าตรวจที่นี่ (ฐานไม่มี CHECK ชุดค่า) · ค่าว่าง = ยังไม่ตอบ / ใบเดิม */
+    const retail = amount(raw.retailPricePerUnit, { at, label: 'ราคาขายปลีกของลูกค้า (บาท/หน่วย)' });
+    if (retail.error) return { targets: [], error: retail.error };
+    row.retailPricePerUnit = retail.value;
+    const conc = String(raw.concentration ?? '').trim();
+    if (conc && !PDR_CONCENTRATIONS.some((o) => o.value === conc)) return { targets: [], error: `${at}: ความเข้มข้นน้ำหอมไม่ถูกต้อง` };
+    row.concentration = conc || null;
+    const colorMode = String(raw.colorMode ?? '').trim();
+    if (colorMode && !PDR_COLOR_MODES.some((o) => o.value === colorMode)) return { targets: [], error: `${at}: ตัวเลือกสีไม่ถูกต้อง` };
+    row.colorMode = colorMode || null;
+
     /* ⭐ ข้อ 2.1 กลิ่นจากทะเบียน — เฉพาะรูปทรงที่ประกาศ `pdrScents: 'registry'`
        ⚠️ รูปทรงอื่นล้างทิ้งเสมอ ไม่ใช่เชื่อค่าที่ส่งมา — ใบพัฒนากลิ่นไม่มีช่องนี้ ค่าที่
        หลุดมาจะไปโผล่บนกระดาษเหมือนใบนี้ขอกลิ่นเดิม
@@ -286,6 +369,8 @@ export function normalizePdrTargets(input, { categoryCodes = null, pickScent = f
       row[f.field] = text || null;
     }
 
+    // ⚠️ เลือก "ไม่แต่งสี" แล้วข้อความสีที่พิมพ์ค้างต้องหาย — ไม่งั้นจอ RD ขึ้นทั้ง "ไม่แต่งสี" และ "สีชมพู"
+    if (row.colorMode === 'none') row.color = null;
     targets.push(row);
   }
   return { targets, error: null };
@@ -301,6 +386,7 @@ export function normalizePdrTargets(input, { categoryCodes = null, pickScent = f
 export function pdrTargetFilled(row = {}) {
   const has = (v) => v != null && String(v).trim() !== '';
   return !!(row.fOn || row.fbOn || has(row.pricePerUnit)
+    || has(row.retailPricePerUnit) || has(row.concentration) || has(row.colorMode)
     || has(row.scentId) || SPEC_COLUMNS.some((c) => !/Unit$/.test(c) && has(row[c])));
 }
 

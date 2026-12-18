@@ -27,9 +27,9 @@ import { fmtDate, fmtNumber } from '@/lib/format';
 import {
   PDR_TEXTURE_OPTIONS, pdrTargetValuesFrom, pdrTargetsProgress, pdrTargetsScentCount,
 } from '@/lib/requests/pdrTargets';
-import { BRAND_ARCHETYPES } from '@/lib/requests/kinds/rd/scentBriefTypes';
+import { BRAND_ARCHETYPES, SCENT_PERFORMANCE } from '@/lib/requests/kinds/rd/scentBriefTypes';
 import { addressTextIn, customerAddresses, primaryBillingAddress } from '@/lib/master/addresses';
-import { requestPdrRowsPickScent, requestUsesScentBriefs } from '@/lib/master/requestTypes';
+import { requestPdrRowsPickScent, requestPdrScentSource } from '@/lib/master/requestTypes';
 import { businessDayKey } from '@/lib/datePeriods';
 
 export const PDR_REQUEST_TYPES = [
@@ -37,7 +37,54 @@ export const PDR_REQUEST_TYPES = [
   { value: 'modification', label: 'Product Modification' },
   { value: 'rd_test', label: 'R&D Test' },
   { value: 'cost_reduction', label: 'Cost Reduction' },
+  /* ⚠️ ไม่เพิ่ม "Standard" ของฟอร์มใหม่ที่นี่ — ชุดนี้คือกล่องติ๊กบนกระดาษเดิม (งวด 2 ยังไม่แก้) · เพิ่มแล้วกระดาษทุกใบ
+     (รวม PDR กลิ่น) งอกกล่องที่ห้าและหน้ากระดาษเลื่อน · ป้ายบนจออ่านจาก `pdrJobTypeLabel` */
 ];
+
+/* ⭐ **ประเภทงานของฟอร์มใหม่ — ตัวเลือกตามชนิด PDR** (ชีตเสนอ FM-RD-01 ข้อ #11 · มติเจ้าของ 17–18/12/2026)
+   PDR กลิ่น: ออกแบบกลิ่นใหม่ / แก้จากกลิ่นเดิม · PDR สูตร: Standard / NPD / แก้จากสูตรเดิม
+   ⚠️ **เก็บในคอลัมน์เดิม `pdrRequestType`** (ไม่มี CHECK ชุดค่า · 0214) — key ชุดเดิมใช้ต่อได้ (`new_product` ·
+      `modification`) ⇒ ใบเก่าเปิดฟอร์มใหม่แล้วติ๊กอยู่ถูกช่อง · ค่าเก่าที่ไม่มีในชุดใหม่ (R&D Test · Cost Reduction)
+      ยังอ่านได้จาก `PDR_REQUEST_TYPES` · `standardDays` = วันมาตรฐานไว้จับงานด่วน (ดู `pdrUrgency.js`) */
+export const PDR_JOB_TYPES = Object.freeze({
+  briefs: [
+    { value: 'new_product', label: 'ออกแบบกลิ่นใหม่', desc: 'ออกแบบกลิ่นใหม่ทั้งหมด' },
+    { value: 'modification', label: 'แก้จากกลิ่นเดิม', desc: 'ปรับจากกลิ่นที่ลูกค้ามีอยู่' },
+  ],
+  registry: [
+    { value: 'standard', label: 'Standard (ใช้สูตรที่มี)', desc: 'ใช้สูตรมาตรฐานที่มี ปรับกลิ่น / สี' },
+    { value: 'new_product', label: 'NPD พัฒนาใหม่', desc: 'พัฒนาสูตรใหม่ทั้งหมด' },
+    { value: 'modification', label: 'แก้จากสูตรเดิม', desc: 'ปรับจากสูตร / FG เดิมของลูกค้า' },
+  ],
+});
+
+/** ตัวเลือกประเภทงานของใบ — ตามที่มาของกลิ่น ('briefs' = PDR กลิ่น · 'registry' = PDR สูตร) */
+export const pdrJobTypes = (scentSource) => PDR_JOB_TYPES[scentSource] || PDR_JOB_TYPES.briefs;
+
+/** ป้ายประเภทงานบนจอ — ชุดของชนิด PDR ก่อน แล้วถอยไปป้ายเดิม (ใบเก่า: R&D Test · Cost Reduction) */
+export function pdrJobTypeLabel(value, scentSource) {
+  if (!value) return null;
+  return pdrJobTypes(scentSource).find((o) => o.value === value)?.label
+    || PDR_REQUEST_TYPES.find((o) => o.value === value)?.label
+    || String(value);
+}
+
+// ทดสอบ / วิจัย (ชีตเสนอ #35) — เลือก + รายละเอียด · PDR กลิ่นเก็บรายบรีฟ · PDR สูตรเก็บที่หัวใบ
+export const PDR_RESEARCH_MODES = Object.freeze([
+  { value: 'none', label: 'ไม่ต้องทดสอบ' },
+  { value: 'internal', label: 'Internal test' },
+  { value: 'external', label: 'External test' },
+]);
+export const pdrResearchOn = (mode) => mode === 'internal' || mode === 'external';
+
+/* เอกสารที่ได้อยู่แล้ว ไม่ต้องติ๊ก (ชีตเสนอ #50 · แยกออกจาก "เอกสารที่ลูกค้าต้องการ" ของฟอร์มเดิม)
+   ⚠️ แสดงอย่างเดียว ไม่มีคอลัมน์ — ชุดนี้คือคำสัญญาของ R&D/QA ต่อทุกใบ ไม่ใช่ตัวเลือกของคนกรอก */
+export const PDR_DOCS_AUTO = Object.freeze({
+  briefs: ['Mood Board (R&D ส่งพร้อมตัวอย่างกลิ่น)', 'Marketing Sheet (R&D ส่งพร้อมตัวอย่างกลิ่น)', 'IFRA'],
+  registry: ['MSDS (ออกหลังได้สูตร)', 'Product Specification (ออกหลังยืนยันสูตร)', 'COA (QA/QC ออกตอนผลิต)'],
+});
+// คำแนะนำของช่อง "เอกสารอื่นที่ต้องการ" — กดเติมได้ · พิมพ์ชื่ออื่นเองได้
+export const PDR_DOC_TAG_SUGGESTIONS = Object.freeze(['CFS', 'Halal', 'Vegan', 'Cruelty-free', 'เอกสารส่งออก']);
 
 // ⚠️ ต้นทางอยู่ที่ `pdrTargets.js` (ข้อ 2.5 ย้ายลงแถวสินค้า · mig 0352) — ช่องหัวใบเดิม
 //    (legacy) กับแถวสินค้าต้องใช้ชุดเดียวกัน · ประกาศซ้ำตรงนี้ไม่ได้ (วงจร import)
@@ -394,6 +441,28 @@ export const PDR_SECTIONS = [
     ],
   },
   {
+    /* ── ช่องใหม่ของฟอร์มเสนอ (FM-RD-01 ใหม่ · mig 0444 · มติเจ้าของ 17–18/12/2026) ─────────────
+       ⭐ **หมวดเก็บของ ไม่ใช่หมวดบนจอ** — ฟอร์มกับหน้ารายละเอียดจัดกลุ่มตาม `pdrLayout()` ข้างล่าง
+       ⚠️ `paperless`: กระดาษ FM-RD-01 (งวด 2) ยังพิมพ์แบบเดิม — `pdrDocument.js` พิมพ์เฉพาะหมวดที่เรียกชื่อ
+          (request · customer · spec · regulatory · signers) ⇒ หมวดนี้ไม่ขึ้นกระดาษจนกว่างวด 2 จะย้ายเข้าไป
+       ⚠️ ช่องที่ใช้กับชนิดเดียว (ดู `kinds`) — ฟอร์มไม่วาดให้อีกชนิด · ด่าน server ไม่ล้างให้ (ใบเก่า/สลับรูปแบบ
+          ต้องไม่เสียของที่พิมพ์ไว้) */
+    key: 'form2',
+    paperless: true,
+    title: 'ช่องของฟอร์มใหม่',
+    fields: [
+      { key: 'formulaBrief', column: 'pdrFormulaBrief', max: 4000, label: 'บรีฟเนื้อสูตร / ความต้องการลูกค้า', type: 'textarea', kinds: ['registry'] },
+      { key: 'performance', column: 'pdrPerformance', label: 'Performance', type: 'multi', options: SCENT_PERFORMANCE, kinds: ['registry'] },
+      { key: 'researchMode', column: 'pdrResearchMode', max: 40, label: 'ทดสอบ / วิจัย', type: 'select', options: PDR_RESEARCH_MODES, kinds: ['registry'] },
+      // ⚠️ ล้างทิ้งเมื่อไม่ได้เลือก Internal/External (`normalizePdr`) — กติกาเดียวกับที่อยู่จัดส่งเมื่อเปิดสวิตช์
+      { key: 'researchTopic', column: 'pdrResearchTopic', max: 500, label: 'อยากให้ทดสอบอะไร', type: 'textarea', kinds: ['registry'], showWhen: { key: 'researchMode', values: ['internal', 'external'] } },
+      // ⭐ ขอตั้งแต่ PDR กลิ่น (ชีตเสนอ #51) · PDR สูตรแสดงอย่างเดียวว่าขอในใบพัฒนากลิ่น
+      { key: 'allergen', column: 'pdrAllergen', label: 'ขอ Allergen', type: 'switch', kinds: ['briefs'] },
+      // ⭐ 1 ค่า = 1 เอกสาร (ชีตเสนอ #53) — แทนติ๊ก "อื่น ๆ" + ช่องพิมพ์ของฟอร์มเดิม
+      { key: 'docTags', column: 'pdrDocTags', label: 'เอกสารอื่นที่ต้องการ', type: 'multi', options: [], free: true, itemMax: 100 },
+    ],
+  },
+  {
     // ── ผู้เซ็นบนเอกสาร (ม-45 · mig 0221) ────────────────────────────────
     //
     // ⭐ **ชื่อบนกระดาษ ไม่ใช่ role ในระบบ** (มติผู้ใช้: "ตำแหน่งบนเอกสารก่อน
@@ -465,6 +534,7 @@ export const PDR_BRIEF_LABELS = Object.freeze({
 export const PDR_FIELDS = PDR_SECTIONS.flatMap((s) => s.fields);
 // key → คอลัมน์ — ใช้ตอนช่องหนึ่งต้องอ่านค่าของอีกช่อง (สวิตช์ 1.7.1 · ข้อความเขียนต่อ 1.15)
 const FIELD_COLUMN = Object.fromEntries(PDR_FIELDS.filter((f) => f.column).map((f) => [f.key, f.column]));
+const FIELD_BY_KEY = Object.fromEntries(PDR_FIELDS.map((f) => [f.key, f]));
 
 /* ช่องผู้เซ็นบนเอกสาร — **ที่เดียว** ที่ทั้งฟอร์ม PDR และกล่องรับเรื่องอ่านว่ามีช่องอะไร
    ⚠️ อ่านจากทะเบียนเดียวกัน ไม่ใช่ไล่เขียนชื่อช่องซ้ำ — สองที่จะเพี้ยนหากันทันทีที่
@@ -595,6 +665,8 @@ export function pdrFieldVisible(field, values = {}) {
   if (field?.hideWhenOn) return String(values[field.hideWhenOn] ?? '') !== 'true';
   // สวิตช์กับข้อความเขียนต่อมีคอนโทรลของตัวเองติดกับช่องแม่ — ไม่ใช่ช่องที่วาดเดี่ยว
   if (field?.type === 'switch' || field?.type === 'notes') return true;
+  // ⭐ ฟอร์มใหม่ — "ขึ้นเมื่อช่องโน้นเลือกค่าในชุดนี้" (อยากให้ทดสอบอะไร ↔ ทดสอบ / วิจัย)
+  if (field?.showWhen) return field.showWhen.values.includes(String(values[field.showWhen.key] ?? ''));
   if (field?.showFor) return field.showFor.includes(values.requestType);
   if (field?.showForDocument) {
     const list = Array.isArray(values.documents) ? values.documents : [];
@@ -690,42 +762,107 @@ export function pdrArtworkError(values = {}, { attachmentCount = 0, stage = null
  * ก้อนของระบบ) จึงแทรกด้วยมือตรงตำแหน่งเดิม — ระหว่างลูกค้ากับสเปก · เลขหมวด
  * จึงข้ามมันไป ตรงกับเลขข้อบนกระดาษ
  */
-export function pdrRailSections(values = {}, briefs = [], targets = [], { withBriefs = true } = {}) {
-  const of = (key) => PDR_SECTIONS.find((s) => s.key === key);
-  /* ⭐ **เลขหมวด = เลขบนกระดาษ** (`paperNo`) ไม่ใช่ลำดับในราง (มติผู้ใช้ 2026-09-11) —
-     🐞 เดิมนับ index+1 ⇒ "3 ข้อกำหนดผลิตภัณฑ์" แต่ข้อย่อยข้างในเป็น 2.x ผู้ใช้ถามเอง
-     ว่าทำไม · Request Information / Regulatory / Final Review บนกระดาษไม่มีเลข */
-  const labelOfSection = (key) => [of(key).paperNo, of(key).title].filter(Boolean).join(' ');
-  const count = (key) => ({ ...pdrFormProgress(of(key), values), optional: !!of(key).optional });
-  // ⚠️ หมวดสเปกมีทั้งช่องธรรมดาและ **แถวรายสินค้า** (ข้อ 2.2/2.3 · mig 0229) ที่อยู่
-  // คนละตาราง ⇒ บวกสองตัวนับเข้าด้วยกัน ไม่งั้นเลข "กรอกแล้ว/ทั้งหมด" บนหัวหมวด
-  // จะไม่รวมของที่ผู้ใช้เพิ่งกรอกไป
-  const specCount = () => {
-    const base = count('spec');
-    const rows = pdrTargetsProgress(targets);
-    return { total: base.total + rows.total, filled: base.filled + rows.filled };
-  };
-  const section = (key) => ({ key, label: labelOfSection(key), count: count(key) });
+/* ── ผังของฟอร์มใหม่ (FM-RD-01 ฉบับเสนอ · มติเจ้าของ 17–18/12/2026) ─────────────────────────────
+   ⭐ **ที่เดียวที่บอกว่ากลุ่มไหนมีช่องอะไร ตามชนิด PDR** — ฟอร์มกรอก · หน้ารายละเอียด · ราง · เกจแท็บ
+      อ่านจากตัวนี้ (บทเรียนของไฟล์นี้: สามจอเขียนลิสต์เองแล้วเพี้ยนหากัน)
+   ⭐ ชนิด PDR = ที่มาของกลิ่นจากทะเบียนหัวข้อ: 'briefs' = PDR กลิ่น (พัฒนากลิ่น) · 'registry' = PDR สูตร
+      (พัฒนาสูตร NPD) — ไม่เทียบชื่อหัวข้อ (ratchet ม-34)
+   ⚠️ `PDR_SECTIONS` ยังเป็นทะเบียนช่อง/คอลัมน์ และ **กระดาษงวด 2 ยังพิมพ์ตามหมวดเดิม** — ผังนี้จัดใหม่เฉพาะจอ
+   ⚠️ ช่องที่ไม่อยู่ในผังของชนิดนั้นแต่ใบมีค่า (ใบเก่า / ช่องที่ฟอร์มใหม่ตัดออก) → `pdrLegacyRows` ขึ้นกล่อง
+      "บันทึกไว้แบบฟอร์มเดิม" บนหน้ารายละเอียด · ไม่หายเงียบ
+   `fields` = key ของช่องในทะเบียน · `extra` = ของที่อยู่คนละตาราง ('briefs' บรีฟรายกลิ่น · 'targets' แถวสินค้า) */
+export function pdrLayout(scentSource = 'briefs') {
+  const formula = scentSource === 'registry';
   return [
-    section('request'),
-    section('customer'),
-    /* ⚠️ ใบที่เลือกกลิ่นจากทะเบียน (พัฒนาสูตร NPD) ไม่มีส่วนนี้เลย — ผู้เรียกบอกด้วย
-       `withBriefs` ที่อ่านจากทะเบียนหัวข้อ (`requestUsesScentBriefs`) ไม่ใช่เดาจากจำนวนก้อน */
-    ...(withBriefs ? [{
-      key: 'briefs',
-      label: '2.1 บรีฟกลิ่น',
-      // ⚠️ นับ **ก้อนที่มีเนื้อบรีฟ** ไม่ใช่ก้อนที่มีชื่อ — ชื่อเรียกที่เว้นว่างไว้จะถูก
-      // เติม "กลิ่นที่ N" ให้ตอนบันทึก (scentBriefs.js) ⇒ ถ้านับชื่อ เกจจะเด้งเป็น
-      // เต็มทันทีที่กดบันทึกครั้งแรก ทั้งที่ยังไม่ได้เขียนบรีฟสักตัว
-      count: {
-        total: briefs.length,
-        filled: briefs.filter((b) => String(b?.brief || '').trim()).length,
-      },
-    }] : []),
-    { key: 'spec', label: labelOfSection('spec'), count: specCount() },
-    section('regulatory'),
-    section('signers'),
+    {
+      key: 'ref', title: 'ข้อมูลอ้างอิง', note: 'ระบบเติมให้จากดีล / ใบสั่งขาย / ทะเบียนลูกค้า · แก้ที่ต้นทาง',
+      fields: ['requestedAt', 'requester', 'coordinator', 'department', 'deal', 'customer', 'contactName', 'contactPhone', 'customerAddress', 'scentCount'],
+    },
+    {
+      key: 'job', title: 'ประเภทงาน + กำหนดการ',
+      fields: ['requestType', ...(formula ? ['prevProductCode'] : []), 'sampleDue', 'wantedAt', 'sellFrom'],
+    },
+    {
+      key: 'customer', title: 'ลูกค้า / แบรนด์',
+      fields: [
+        'customerBrand', 'shipToSameAsCustomer', 'shipTo', 'customerKind',
+        // มูลค่าโปรเจกต์: กลิ่นมาก่อนสูตร ฝ่ายขายประมาณเอง · PDR สูตรดูจากดีล (ชีตเสนอ #19)
+        ...(formula ? [] : ['projectValue']),
+        'moodTone', 'brandDirection', 'targetDemographic', 'targetPsychographic', 'targetPainpoint',
+        'archetypes', 'archetypeNotes',
+      ],
+    },
+    formula ? {
+      key: 'brief', title: 'กลิ่น + บรีฟสูตร',
+      note: 'กลิ่นเลือกจากทะเบียนรายสินค้าในหมวด "ข้อกำหนดผลิตภัณฑ์ / ราคา"',
+      fields: ['formulaBrief', 'performance', 'researchMode', 'researchTopic'],
+    } : {
+      key: 'brief', title: 'บรีฟกลิ่น',
+      // สินค้าที่จะใช้กลิ่น = 1.11 + "หัวน้ำหอมใช้กับ" ของฟอร์มเดิม (ชีตเสนอ #33) · ตัวอย่างแบรนด์ / VP ย้ายมาจาก 2.9 2.10
+      fields: ['productKinds', 'fragranceUse', 'brandSample', 'vpAttribute', 'vpBenefit', 'vpValue'],
+      extra: 'briefs',
+    },
+    {
+      key: 'spec', title: 'ข้อกำหนดผลิตภัณฑ์ / ราคา',
+      fields: formula ? ['productKinds'] : [],
+      extra: 'targets',
+    },
+    // บรรจุภัณฑ์เป็นเรื่องของสูตร (ชีตเสนอ #47–49) — PDR กลิ่นสนใจแค่กลิ่น
+    ...(formula ? [{ key: 'pack', title: 'บรรจุภัณฑ์', fields: ['packagingForms', 'packagingFormsOther', 'packagingArtwork'] }] : []),
+    {
+      key: 'doc', title: 'เอกสาร + ไฟล์',
+      note: 'ไฟล์บรีฟ / ภาพประกอบ แนบที่แท็บ "กำหนดและไฟล์"',
+      fields: [...(formula ? [] : ['allergen']), 'docTags', 'specialRequirements'],
+    },
+    {
+      key: 'signers', title: 'ผู้เซ็นบนเอกสาร', optional: true,
+      note: PDR_SECTIONS.find((s) => s.key === 'signers')?.note || null,
+      fields: PDR_SECTIONS.find((s) => s.key === 'signers')?.fields.map((f) => f.key) || [],
+    },
   ];
+}
+
+/** กลุ่มของผังเป็นทรง "หมวด" ที่ `pdrFormProgress` / `pdrSectionRows` รับ — `fields` เป็นออบเจกต์ช่องจริง */
+export function pdrLayoutSection(group) {
+  return { ...group, fields: (group?.fields || []).map((key) => FIELD_BY_KEY[key]).filter(Boolean) };
+}
+
+/** ช่องที่มีคอลัมน์ทั้งหมดที่ผังของชนิดนี้ใช้ — ตัวตัดสิน "ช่องนี้เป็นของฟอร์มเดิม" */
+export function pdrLayoutKeys(scentSource) {
+  return new Set(pdrLayout(scentSource).flatMap((g) => g.fields));
+}
+
+/**
+ * ช่องที่ใบนี้มีค่า แต่ผังของชนิดนี้ไม่ใช้แล้ว — `[[ป้าย, ค่า]]` สำหรับกล่อง "บันทึกไว้แบบฟอร์มเดิม"
+ * ⚠️ แสดงเฉพาะที่มีค่า — ใบใหม่ไม่มีกล่องนี้ · ใบเก่าเห็นของที่เคยกรอกครบ (เช่น ติ๊ก COA · 2.4–2.7 ทั้งใบ)
+ */
+export function pdrLegacyRows(request = {}, scentSource = 'briefs', context = {}) {
+  const used = pdrLayoutKeys(scentSource);
+  return PDR_FIELDS
+    .filter((f) => f.column && !used.has(f.key) && f.type !== 'notes')
+    .map((f) => [f.no ? `${f.no} ${f.label}` : f.label, pdrFieldText(f, request, context)])
+    .filter(([, v]) => v != null && String(v).trim() !== '');
+}
+
+export function pdrRailSections(values = {}, briefs = [], targets = [], { withBriefs = true, scentSource = null } = {}) {
+  /* ⭐ ฟอร์มใหม่ (18/12/2026) — รางตามผัง `pdrLayout` ของชนิด PDR · เลขนับ "เหลืออีกกี่ช่องที่คนต้องพิมพ์"
+     ตัวเดียวกับเดิม (`pdrFormProgress`) ⇒ ฝั่งอ่านกับฝั่งแก้ยังได้เลขชุดเดียวกันโดยโครงสร้าง
+     ⚠️ หมวดที่ไม่มีช่องให้กรอก (ข้อมูลอ้างอิง) ขึ้นเป็น 0/0 — รางไม่วาดเกจให้ (total 0) */
+  const source = scentSource || (withBriefs ? 'briefs' : 'registry');
+  return pdrLayout(source).map((group) => {
+    const base = { ...pdrFormProgress(pdrLayoutSection(group), values), optional: !!group.optional };
+    if (group.extra === 'targets') {
+      const rows = pdrTargetsProgress(targets);
+      base.total += rows.total;
+      base.filled += rows.filled;
+    }
+    if (group.extra === 'briefs') {
+      // ⚠️ นับก้อนที่มีเนื้อบรีฟ ไม่ใช่ก้อนที่มีชื่อ — ชื่อว่างถูกเติม "กลิ่นที่ N" ตอนบันทึก (scentBriefs.js)
+      base.total += briefs.length;
+      base.filled += briefs.filter((b) => String(b?.brief || '').trim()).length;
+    }
+    return { key: group.key, label: group.title, count: base };
+  });
 }
 
 /**
@@ -740,7 +877,7 @@ export function pdrRailSectionsFromRequest(request = {}, briefs = [], targets = 
     pdrValuesFrom(request),
     briefs,
     (targets || []).map(pdrTargetValuesFrom),
-    { withBriefs: requestUsesScentBriefs(request) },
+    { scentSource: requestPdrScentSource(request) || 'briefs' },
   );
 }
 

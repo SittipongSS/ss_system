@@ -14,11 +14,11 @@
 // "ไม่มีแท็บไหนขาด ⟺ requestFormBlocker ผ่าน" ถ้าใครเพิ่มกฎข้างเดียวเทสต์จะแตก
 import {
   requestLineShape, requestUsesItems, requestUsesPdr, requestKindMeta, requestNeedsRef,
-  requestUsesScentBriefs, requestFormCopy, requestRequiredFiles, requestResultDateOnly,
+  requestPdrScentSource, requestUsesScentBriefs, requestFormCopy, requestRequiredFiles, requestResultDateOnly,
   requestVariantChosen, requestVariantFieldLabel, requestVariantRequired,
 } from '@/lib/master/requestTypes';
 import { normalizeLinesFor } from '@/lib/requests/kinds/lineShapes';
-import { PDR_SECTIONS, pdrArtworkError, pdrFormProgress } from '@/lib/requests/pdrFields';
+import { pdrArtworkError, pdrFormProgress, pdrLayout, pdrLayoutSection } from '@/lib/requests/pdrFields';
 
 /* ⚠️ **ทุกหัวข้อใช้แท็บ ไม่มีข้อยกเว้นสำหรับหัวข้อเล็ก** (มติผู้ใช้ 2026-08-09)
    วัดแล้ว: สอบถามข้อมูล 8 ช่อง (3/2/3 ต่อแท็บ) ความสูงหน้าเท่ากันทุกแท็บที่ 934px
@@ -186,7 +186,8 @@ export function requiredChecks(form = {}, opts = {}) {
     },
     {
       tab: 'due', label: 'เหตุผลที่เป็นงานด่วน',
-      applies: !!form.urgent, ok: filled(form.urgentReason),
+      // ⭐ ใบ PDR: ระบบคำนวณด่วนและเขียนเหตุผลเอง (มติเจ้าของ 17/12/2026 · `pdrUrgency.js`) — ไม่มีช่องให้กรอก
+      applies: !!form.urgent && !requestUsesPdr(form), ok: filled(form.urgentReason),
     },
     {
       // ติ๊กว่ามีภาพประกอบแล้วต้องแนบจริง — ไฟล์อยู่แท็บ "กำหนดและไฟล์"
@@ -237,8 +238,10 @@ function optionalCounts(form, kind, optionalRefs) {
   // แบบฟอร์ม PDR นับรวมอยู่ใน "รายละเอียด" — มันคือเนื้อของสิ่งที่ขอ ไม่ใช่คนละเรื่อง
   if (requestUsesPdr(form)) {
     const values = form.pdr || {};
-    for (const section of PDR_SECTIONS) {
-      const p = pdrFormProgress(section, values);
+    /* ⭐ ฟอร์มใหม่ (18/12/2026) — นับตามผังของชนิด PDR (`pdrLayout`) ชุดเดียวกับรางในแท็บ
+       ⚠️ ไม่วนทั้ง `PDR_SECTIONS` — ช่องของอีกชนิด (เช่น บรีฟเนื้อสูตรในใบพัฒนากลิ่น) จะเข้าตัวหารทั้งที่ไม่มีบนจอ */
+    for (const group of pdrLayout(requestPdrScentSource(form) || 'briefs')) {
+      const p = pdrFormProgress(pdrLayoutSection(group), values);
       counts.subject.total += p.total;
       counts.subject.filled += p.filled;
     }

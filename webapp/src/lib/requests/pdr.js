@@ -19,7 +19,11 @@ const TEXT_LIMITS = Object.fromEntries(
 // ช่องติ๊กหลายตัว — เก็บเป็น text[] ตามแพตเทิร์นของ dept_request_scents (0213)
 // ⚠️ ทุกคอลัมน์ text[] ของทะเบียนต้องมีเพดานที่นี่ — ไม่มีแล้ว `list.length > undefined`
 //    เป็น false เสมอ = ไม่มีเพดานเลยเงียบ ๆ (เทสต์ตรวจให้ครบทุกช่อง)
-export const MAX_ITEMS = { pdrPackagingForms: 10, pdrDocuments: 20, pdrProductKinds: 20, pdrArchetypes: 12 };
+export const MAX_ITEMS = {
+  pdrPackagingForms: 10, pdrDocuments: 20, pdrProductKinds: 20, pdrArchetypes: 12,
+  // ฟอร์มใหม่ (mig 0444) — CHECK ของฐานคือ 10 / 20 · แอปเข้มกว่าได้
+  pdrPerformance: 4, pdrDocTags: 20,
+};
 
 const AMOUNTS = ['pdrProjectValue', 'pdrTargetCost', 'pdrTargetPrice'];
 const DATES = ['pdrWantedAt', 'pdrSellFrom'];
@@ -31,6 +35,7 @@ const FIELD_TO_COLUMN = Object.fromEntries(
   PDR_FIELDS.filter((f) => f.column).map((f) => [f.key, f.column]),
 );
 const FIELD_TYPE = Object.fromEntries(PDR_FIELDS.map((f) => [f.key, f.type]));
+const FIELD_ITEM_MAX = Object.fromEntries(PDR_FIELDS.filter((f) => f.itemMax).map((f) => [f.key, f.itemMax]));
 
 // ⭐ **ข้อความตีกลับต้องบอกชื่อช่อง** (ผู้ใช้เจอเอง 2026-08-10) — ฟอร์มมี ~48 ช่อง
 // และ toast เดิมบอกแค่ "ราคาและมูลค่าต้องเป็นตัวเลขไม่ติดลบ" ⇒ ตกด่านแล้วต้องไล่
@@ -74,6 +79,13 @@ export function normalizePdr(input) {
         .map((v) => String(v ?? '').trim()).filter(Boolean);
       if (list.length > MAX_ITEMS[column]) {
         return { columns: {}, error: `${at(field)} เลือกได้ไม่เกิน ${MAX_ITEMS[column]} รายการ` };
+      }
+      /* ⭐ รายการพิมพ์เอง (ฟอร์มใหม่ · เอกสารอื่นที่ต้องการ) — ค่าละไม่เกิน `itemMax` ตัวอักษร
+         ⚠️ ชุดติ๊กจากตัวเลือกไม่มีเพดานรายค่า (key สั้นอยู่แล้ว) */
+      const itemMax = FIELD_ITEM_MAX[field];
+      const long = itemMax ? list.find((v) => v.length > itemMax) : null;
+      if (long) {
+        return { columns: {}, error: `${at(field)} แต่ละรายการยาวไม่เกิน ${itemMax} ตัวอักษร — ${got(long)}` };
       }
       // ⚠️ ซ้ำต้องตัดทิ้ง ไม่ใช่ตีกลับ — ติ๊กซ้ำเป็นความผิดพลาดของหน้าจอ ไม่ใช่ของคนกรอก
       columns[column] = [...new Set(list)];
@@ -144,6 +156,12 @@ export function normalizePdr(input) {
      โผล่กลับมาเหมือนเพิ่งพิมพ์ และเอกสาร/เธรดจะพิมพ์คนละที่อยู่กับที่จอบอก */
   for (const field of PDR_FIELDS.filter((f) => f.hideWhenOn && f.column)) {
     if (columns[FIELD_TO_COLUMN[field.hideWhenOn]] === true) columns[field.column] = null;
+  }
+  /* ⭐ ฟอร์มใหม่ — ช่องที่ขึ้นเมื่อเลือกค่าในชุด (อยากให้ทดสอบอะไร ↔ Internal/External test)
+     ⚠️ เลือก "ไม่ต้องทดสอบ" แล้วรายละเอียดต้องหาย ไม่ใช่ค้างไปโผล่บนจอ RD (กติกาเดียวกับที่อยู่จัดส่ง) */
+  for (const field of PDR_FIELDS.filter((f) => f.showWhen && f.column)) {
+    const picked = columns[FIELD_TO_COLUMN[field.showWhen.key]];
+    if (!field.showWhen.values.includes(String(picked ?? ''))) columns[field.column] = null;
   }
   return { columns, error: null };
 }
