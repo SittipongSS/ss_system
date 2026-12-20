@@ -36,19 +36,19 @@
     "googleapis": "^144.0.0",
     "jszip": "^3.10.1",
     "lucide-react": "^1.17.0",
-    "next": "16.2.7",
+    "next": "16.5.3",
     "puppeteer-core": "^25.3.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "recharts": "^3.9.2",
-    "sharp": "0.34.5"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@babel/parser": "7.29.7",
     "@babel/traverse": "7.29.7",
     "@tailwindcss/postcss": "^4",
     "eslint": "^9",
-    "eslint-config-next": "16.2.7",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4"
   }
 }

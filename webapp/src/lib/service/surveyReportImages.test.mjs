@@ -7,7 +7,7 @@
 //      โหลดไม่ได้ = ไม่ถาวร (ไม่ปฏิเสธ) · ผิดชนิด = ส่งผลไม่ได้ทั้งที่ระบบล่มเอง หรือออกเอกสารที่รูปหาย
 //   3. ที่เก็บ — อัปเฉพาะเมื่อด่านเขียนถาวรเปิด · "มีอยู่แล้ว" = สำเร็จ · **ที่เก็บกับ Drive ในไฟล์นี้เป็นตัวปลอมทั้งหมด**
 //      (Drive ตัวจริงของ `lib/drive.js` ถูกชี้ไปที่ server บนเครื่อง 127.0.0.1 — ไม่มีคำขอออกนอกเครื่อง)
-//   4. น้ำหนัก — import ไฟล์นี้ต้องไม่โหลด sharp/googleapis (ข้อ 24) · `sharp` ล็อกรุ่น 0.34.5 ตรงตัว (ข้อ 19)
+//   4. น้ำหนัก — import ไฟล์นี้ต้องไม่โหลด sharp/googleapis (ข้อ 24) · `sharp` ล็อกรุ่น 0.35.6 ตรงตัว (ข้อ 19)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -955,20 +955,22 @@ test('ซอร์ส: sharp กับ lib/drive เข้ามาทาง awa
   assert.match(src, /\.jpeg\(\{ quality: 72, mozjpeg: true \}\)\s*\.toBuffer\(\{ resolveWithObject: true \}\)/);
 });
 
-test('sharp ล็อกรุ่น 0.34.5 ตรงตัวใน dependencies และใน lock (ข้อ 19)', () => {
+// 0.34.5 → 0.35.6 (20/12/2026): รุ่นก่อน 0.35.5 มีช่องโหว่ในตัวถอดรหัส AVIF/SVG (GHSA-rgj7-g3m4-5g8c · GHSA-wq5f-xc86-pv6w)
+// ⚠️ ขยับรุ่นครั้งต่อไปต้องเทียบ sha ของรูปที่ย่อจากสองรุ่นก่อน — sha เปลี่ยน = รูปที่เก็บไว้ไม่ถูกใช้ซ้ำ (รอบนี้ตรงกันทุกไบต์)
+test('sharp ล็อกรุ่น 0.35.6 ตรงตัวใน dependencies และใน lock (ข้อ 19)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(WEBAPP, 'package.json'), 'utf8'));
-  assert.equal(pkg.dependencies.sharp, '0.34.5', 'ต้องไม่มี ^ หรือ ~');
+  assert.equal(pkg.dependencies.sharp, '0.35.6', 'ต้องไม่มี ^ หรือ ~');
   assert.equal(pkg.devDependencies.sharp, undefined);
 
   const lock = JSON.parse(fs.readFileSync(path.join(WEBAPP, 'package-lock.json'), 'utf8'));
-  assert.equal(lock.packages[''].dependencies.sharp, '0.34.5');
+  assert.equal(lock.packages[''].dependencies.sharp, '0.35.6');
   const entry = lock.packages['node_modules/sharp'];
-  assert.equal(entry.version, '0.34.5');
+  assert.equal(entry.version, '0.35.6');
   assert.notEqual(entry.optional, true, 'เป็น dependency ตรงแล้ว — ต้องไม่ถูกข้ามตอนติดตั้ง');
   // ไบนารีของ Vercel (linux x64 glibc) ต้องอยู่ใน lock รุ่นเดียวกัน
-  assert.equal(entry.optionalDependencies['@img/sharp-linux-x64'], '0.34.5');
-  assert.equal(lock.packages['node_modules/@img/sharp-linux-x64'].version, '0.34.5');
-  assert.equal(sharp.versions.sharp, '0.34.5', 'ตัวที่ติดตั้งอยู่ต้องเป็นรุ่นเดียวกับที่ล็อก');
+  assert.equal(entry.optionalDependencies['@img/sharp-linux-x64'], '0.35.6');
+  assert.equal(lock.packages['node_modules/@img/sharp-linux-x64'].version, '0.35.6');
+  assert.equal(sharp.versions.sharp, '0.35.6', 'ตัวที่ติดตั้งอยู่ต้องเป็นรุ่นเดียวกับที่ล็อก');
 });
 
 /* ══ 10. ลายเซ็นของผู้ลงนาม (PR-SIG §3.2 · มติเจ้าของ 09/10/2026) — sharp ตัวจริง · คลังลายเซ็นกับถังเป็นตัวปลอม ═══════════ */
