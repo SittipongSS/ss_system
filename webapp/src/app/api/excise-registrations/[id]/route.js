@@ -132,7 +132,10 @@ export async function PATCH(request, { params }) {
   if (!reg) return Response.json({ error: 'ไม่พบทะเบียนนี้' }, { status: 404 });
 
   if (!canEditRecord(user, 'registrations', reg)) {
-    return Response.json({ error: 'forbidden' }, { status: 403 });
+    // ข้อความนี้ขึ้นบนการ์ดทะเบียนตรง ๆ — ต้องบอกได้ว่าใครทำแทนได้ ไม่ใช่คำว่า "forbidden"
+    return Response.json({
+      error: `แก้หรือยื่นทะเบียนนี้ได้เฉพาะ${reg.team ? `ฝ่ายขายทีม ${reg.team}` : 'ฝ่ายขาย'} หัวหน้าฝ่ายขาย หรือฝ่าย RA`,
+    }, { status: 403 });
   }
 
   const body = await request.json();

@@ -1623,6 +1623,14 @@ export function canDeleteRegistrationRole(role) {
   return deleteScope(role, 'registrations') !== 'none';
 }
 
+// ขอบเขตแก้/ยื่นทะเบียนสรรพสามิตของฝ่ายขาย = **ทั้งทีม** ทุกตำแหน่ง (AE ด้วย) — กว้างเท่ากับลบร่าง (deleteScope ข้างบน)
+// 🐞 24/12/2026: เดิมใช้ editScope ตรง ๆ ซึ่ง AE = 'own' ⇒ ทะเบียนที่ AC ทีมเดียวกันสร้าง AE เห็นปุ่ม "ยื่นให้ RA"
+//    กดแล้วได้ 403 · ทั้งที่ AE คนเดียวกันลบใบนั้นได้ และแก้สินค้า/ลูกค้าของทีมได้ (มติ 2026-07-21)
+// ⚠️ เฉพาะ registrations — ห้ามไปแก้ที่ editScope('ae') เพราะ orders ใช้ตัวเดียวกัน
+function registrationEditScope(role) {
+  return TEAM_ROLES.includes(role) ? 'team' : editScope(role);
+}
+
 // Decide if `user` (role + team + id) may act on a record with the given
 // {team, ownerId}, at the required scope level. Used by API routes for
 // row-level checks the proxy can't do (it doesn't see the record).
@@ -1730,7 +1738,7 @@ export function canEditRecord(user, resource, record, caretakerTeams) {
 
   // Orders / registrations / projects — creator/team/own scope. เอกสารภาษีที่ไม่มีทีม
   // = ของกลาง ทุกทีมแก้ได้ (ไม่งั้นใบที่ถูกตีกลับไม่มีใครในฝ่ายขายแก้ได้เลย)
-  const scope = editScope(user?.role);
+  const scope = resource === 'registrations' ? registrationEditScope(user?.role) : editScope(user?.role);
   if (sharedTeamlessRow(resource, scope, record)) return true;
   return inScope(scope, user, record);
 }
