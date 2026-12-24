@@ -597,6 +597,24 @@ test('costing: หัวหน้าฝ่ายขายประกอบใ�
   }
 });
 
+// 🐞 24/12: AE กด "ยื่นให้ RA" บนทะเบียนที่ AC ทีมเดียวกันสร้าง แล้วได้ forbidden — ด่านแก้ถอยไป editScope('ae') = 'own'
+// ทั้งที่ปุ่มเปิดให้กด และ AE คนเดียวกัน **ลบ** ร่างใบนั้นได้ · แก้/ยื่นต้องกว้างเท่าลบ: ทั้งทีม แต่ไม่ข้ามทีม
+test('แก้/ยื่นทะเบียน: ทุก role ฝ่ายขายทำของทีมตัวเองได้ (ไม่ต้องเป็นคนสร้าง) ข้ามทีมไม่ได้', () => {
+  const reg = { team: 'KA', ownerId: 'u-ac' };
+  for (const role of ['ae', 'ac', 'senior_ae', 'senior_ac']) {
+    const mate = { role, id: 'u2', team: 'KA' };
+    assert.equal(canEditRecord(mate, 'registrations', reg), true, role);
+    assert.equal(canEditRecord(mate, 'registrations', reg), canDeleteRecord(mate, 'registrations', reg), `${role} แก้ = ลบ`);
+    assert.equal(canEditRecord({ role, id: 'u2', team: 'ODM' }, 'registrations', reg), false, `${role} ข้ามทีม`);
+    assert.equal(canEditRecord({ role, id: 'u2', team: 'ODM' }, 'registrations', { team: null, ownerId: 'u-ac' }), true, `${role} ใบไร้ทีม`);
+  }
+  for (const role of ['viewer', 'executive', 'marketing', 'finance']) {
+    assert.equal(canEditRecord({ role, id: 'v', team: 'KA' }, 'registrations', reg), false, role);
+  }
+  // ใบยื่นกรม (orders) ไม่เปลี่ยน — AE ยังแก้ได้เฉพาะใบของตัวเอง
+  assert.equal(canEditRecord({ role: 'ae', id: 'u2', team: 'KA' }, 'orders', reg), false);
+});
+
 // ── แก้ไขข้อมูลหลัก: ยึด "ทีมที่ดูแลลูกค้า" (Option A, มติ 2026-07-21) ──
 test('caretakerTeamsOf: teams[] เป็นหลัก, fallback team เดี่ยว, ว่าง = teamless', () => {
   assert.deepEqual(caretakerTeamsOf({ teams: ['KA', 'ODM'] }), ['KA', 'ODM']);
