@@ -15,6 +15,11 @@ const DB = {
     { id: 'R-1', status: 'draft', productId: 'P-OPEN', customerId: 'C-OPEN' },
     { id: 'R-2', status: 'approved', productId: 'P-DONE', customerId: 'C-DONE' },
   ],
+  dept_requests: [
+    { id: 'RQ-EXC', quotationId: 'Q-EXC', salesOrderId: null }, { id: 'RQ-EXC-SO', quotationId: null, salesOrderId: 'S-EXC' },
+    { id: 'RQ-1', quotationId: 'Q-1', salesOrderId: 'S-1' }, { id: 'RQ-RD', quotationId: null, salesOrderId: null },
+  ],
+  dept_request_items: [{ id: 'RI-EXC', requestId: 'RQ-EXC' }, { id: 'RI-1', requestId: 'RQ-1' }],
   attachments: [{ id: 'A-REG', entityType: 'registration', entityId: 'R-1' }, { id: 'A-DEAL', entityType: 'deal', entityId: 'D-1' }],
   entity_updates: [{ id: 'U-REG', entityType: 'excise_registration', entityId: 'R-1' }, { id: 'U-LEAD', entityType: 'lead', entityId: 'L-1' }],
 };
@@ -84,6 +89,25 @@ test('⭐ เส้นใบค่าสรรพสามิตเดินไ�
     ['POST', '/api/tax/orders/from-sales-order'], ['POST', '/api/orders'], ['PATCH', '/api/orders/O-1'],
     ['POST', '/api/excise-registrations'], ['PATCH', '/api/tax/registrations/R-1'], ['DELETE', '/api/excise-registrations/R-1'],
   ]) await passes(method, path);
+});
+
+test('⭐ คำร้องขอเอกสารวางบิลของใบค่าสรรพสามิตเดินได้ · คำร้องอื่นปิด', async () => {
+  await passes('POST', '/api/sa/requests', { kind: 'billing_doc', quotationId: 'Q-EXC' });
+  await blocked('POST', '/api/sa/requests', { kind: 'billing_doc', quotationId: 'Q-1' });
+  await blocked('POST', '/api/sa/requests', { kind: 'scent_dev', quotationId: 'Q-EXC' });
+  await blocked('POST', '/api/sa/requests', { kind: 'info' });
+  for (const id of ['RQ-EXC', 'RQ-EXC-SO']) {
+    await passes('PATCH', `/api/sa/requests/${id}`, { action: 'close' });
+    await passes('PATCH', `/api/sa/requests/${id}/items/RI-EXC`);
+    await passes('POST', '/api/updates', { entityType: 'dept_request', entityId: id });
+  }
+  for (const id of ['RQ-1', 'RQ-RD', 'RQ-ไม่มี']) {
+    await blocked('PATCH', `/api/sa/requests/${id}`, { action: 'close' });
+    await blocked('POST', `/api/sa/requests/${id}/items`);
+    await blocked('POST', '/api/updates', { entityType: 'dept_request', entityId: id });
+  }
+  await passes('POST', '/api/attachments', { entityType: 'dept_request_item', entityId: 'RI-EXC' });
+  await blocked('POST', '/api/attachments', { entityType: 'dept_request_item', entityId: 'RI-1' });
 });
 
 test('SO ลูกค้าใบต้นทาง: ทำได้เฉพาะคำสั่งสรรพสามิต และเฉพาะที่ตัวใบ ไม่ใช่เส้นลูก', async () => {

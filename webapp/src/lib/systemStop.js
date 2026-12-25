@@ -11,6 +11,7 @@
      คือราคาขายปลีก/Artwork ของสินค้า และเบอร์/เลขภาษี/แผนที่ของลูกค้า
      ⇒ แก้สินค้า/ลูกค้าได้เฉพาะรายที่มีทะเบียนยังไม่อนุมัติ
    - ใบค่าสรรพสามิต: ออกใบเสนอราคาจาก SO เดิม → อนุมัติ → ลูกค้ารับ → SO ค่าสรรพสามิต → แจ้งชำระ/ยืนยันเงินของใบนั้น
+   - คำร้องขอเอกสารวางบิลของใบค่าสรรพสามิต: ฝ่ายขายขอ → บัญชีรับ/แนบเอกสาร/ปิด (ครึ่งหนึ่งของใบเดิมใช้ทางนี้)
    - RA ยื่นและบันทึกผลชำระที่ /tax */
 import { ORIGIN_EXCISE } from '@/lib/sales/historicalOrders';
 
@@ -64,6 +65,10 @@ export function stopRule(method, rawPath) {
     return { kind: 'check', check: 'sales_order', id: decodeId(match[2]), sourceAction: !match[3] };
   }
 
+  if (path === '/api/sa/requests') return { kind: 'check', check: 'new_request' };
+  match = path.match(/^\/api\/sa\/requests\/([^/]+)(\/.*)?$/);
+  if (match) return { kind: 'check', check: 'request', id: decodeId(match[1]) };
+
   match = path.match(/^\/api\/(products|customers)\/([^/]+)$/);
   if (match && String(method).toUpperCase() === 'PATCH') {
     return { kind: 'check', check: match[1] === 'products' ? 'product' : 'customer', id: decodeId(match[2]) };
@@ -89,6 +94,14 @@ const isExciseRow = async (supabase, table, id) => !!id
 const hasOpenRegistration = async (supabase, column, id) => !!id
   && !!(await one(supabase.from('excise_registrations').select('id').eq(column, id).neq('status', 'approved').limit(1)));
 
+/** คำร้องนี้ผูกกับใบค่าสรรพสามิตไหม (ขอเอกสารวางบิลอ้างใบเสนอราคาก่อน แล้วค่อยผูกใบสั่งขาย) */
+async function isExciseRequest(supabase, id) {
+  if (!id) return false;
+  const row = await one(supabase.from('dept_requests').select('quotationId, salesOrderId').eq('id', id).limit(1));
+  return !!row && ((await isExciseRow(supabase, 'quotations', row.quotationId))
+    || (await isExciseRow(supabase, 'sales_orders', row.salesOrderId)));
+}
+
 /** ไฟล์แนบ/ความเห็นของ entity นี้ยังเขียนได้ไหม */
 async function entityOpen(supabase, entityType, entityId) {
   switch (entityType) {
@@ -97,6 +110,10 @@ async function entityOpen(supabase, entityType, entityId) {
     case 'system_issue':
       return true;
     case 'sales_order': return isExciseRow(supabase, 'sales_orders', entityId);
+    case 'dept_request': return isExciseRequest(supabase, entityId);
+    case 'dept_request_item': return !!entityId && isExciseRequest(
+      supabase, (await one(supabase.from('dept_request_items').select('requestId').eq('id', entityId).limit(1)))?.requestId,
+    );
     case 'product': return hasOpenRegistration(supabase, 'productId', entityId);
     case 'customer': return hasOpenRegistration(supabase, 'customerId', entityId);
     default: return false;
@@ -117,6 +134,11 @@ export async function stopCheckPasses(rule, { supabase, readBody }) {
       const body = await readBody();
       return EXCISE_SOURCE_ORDER_ACTIONS.includes(String(body.action || ''));
     }
+    case 'new_request': {
+      const body = await readBody();
+      return body.kind === 'billing_doc' && isExciseRow(supabase, 'quotations', body.quotationId);
+    }
+    case 'request': return isExciseRequest(supabase, rule.id);
     case 'product': return hasOpenRegistration(supabase, 'productId', rule.id);
     case 'customer': return hasOpenRegistration(supabase, 'customerId', rule.id);
     case 'attachment': case 'update': {
