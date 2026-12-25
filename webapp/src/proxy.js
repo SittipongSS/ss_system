@@ -1,6 +1,8 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import { oldProjectRedirectTarget } from '@/lib/pm/oldProjectLink';
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { systemStopBlock } from '@/lib/systemStop';
 import { CLOSED_MODULES, MASTER_CREATE_CLOSED, can, canUser, canDeleteRegistrationRole, canManageCommercialPresets, canManageDocumentStandards, canManageProductCategories, isReadOnlyObserver, isRdRole, masterCreateBlocker } from '@/lib/permissions';
 
 // Next.js 16 renamed `middleware` -> `proxy`. Runs on the Node.js runtime.
@@ -143,6 +145,17 @@ export async function proxy(request) {
   const oldProjectTarget = isApi ? null : oldProjectRedirectTarget(path);
   if (user && oldProjectTarget) {
     return withRefreshedCookies(NextResponse.redirect(new URL(oldProjectTarget, request.url)));
+  }
+
+  /* ⛔ หยุดรับข้อมูลใหม่ทั้งระบบ เหลือเฉพาะงานสรรพสามิต (มติเจ้าของ 25/12/2026 · lib/systemStop.js)
+     ⚠️ ต้องอยู่ **ก่อน** ด่าน lockdown ซึ่งปล่อย admin ผ่านทุกเส้น — มติปิดทุกคนรวม admin
+     ⚠️ `request.clone()` — อ่าน body ของสำเนา ตัวจริงต้องเหลือให้ handler อ่าน */
+  if (user && isApi) {
+    const stop = await systemStopBlock({
+      method: request.method, path, supabase: getSupabaseAdmin,
+      readBody: async () => (await request.clone().json().catch(() => null)) || {},
+    });
+    if (stop) return withRefreshedCookies(NextResponse.json({ error: stop.error }, { status: stop.status }));
   }
 
   /* ⛔ ปิดการเพิ่มลูกค้า/สินค้าใหม่ (มติเจ้าของ 01/12/2026) — อยู่ก่อนด่าน lockdown เหมือนด่านโมดูลที่ปิดด้านล่าง (ปิดรวม admin)

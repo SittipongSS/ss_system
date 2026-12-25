@@ -34,6 +34,7 @@ import { QUOTE_AWAITING_STATUS, quoteValidityNotices } from '@/lib/sales/quoteVa
 import { CERTIFICATE_DOC_TYPE, certificateExpiredNotices, latestCertificate } from '@/lib/master/certificateBell';
 import { billingV4SchemaError } from '@/lib/sales/billingPolicySchema';
 import { SAHAMIT_AR_CODE } from '@/lib/sahamit/server';
+import { SYSTEM_STOPPED } from '@/lib/systemStop';
 
 export const dynamic = 'force-dynamic';
 /* ⚠️ 120 (เดิม 60) — งวด 3 วันกำหนด (24/11/2026) เพิ่มสี่เรื่องในรอบเดียว (งวดเลยกำหนด · คำร้อง · งาน · ต่อรอบบริการ ซึ่งโหลด
@@ -733,6 +734,9 @@ export async function GET(request) {
       return Response.json({ error: 'unauthorized' }, { status: 401 });
     }
   }
+
+  // ระบบหยุดรับข้อมูลใหม่แล้ว (มติ 25/12/2026) — ไม่ทวงงานที่ผู้รับทำต่อในนี้ไม่ได้ (งานอยู่ใน ERP)
+  if (SYSTEM_STOPPED) return Response.json({ skipped: 'ระบบหยุดรับข้อมูลใหม่แล้ว' });
 
   const supabase = getSupabaseAdmin();
   const results = {};

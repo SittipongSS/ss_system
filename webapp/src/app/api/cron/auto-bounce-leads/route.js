@@ -26,6 +26,7 @@ import {
 import { notifyUsers } from '@/lib/notifications';
 import { loadUserDirectory } from '@/lib/usersRepo';
 import { businessDayKey } from '@/lib/datePeriods';
+import { SYSTEM_STOPPED } from '@/lib/systemStop';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -63,6 +64,8 @@ export async function GET(request) {
       return Response.json({ error: 'unauthorized' }, { status: 401 });
     }
   }
+  // ระบบหยุดรับข้อมูลใหม่แล้ว (มติ 25/12/2026) — ลีดในนี้ต้องค้างตามที่เป็น ไม่ถูกตีกลับเองทั้งที่ไม่มีใครแก้ได้
+  if (SYSTEM_STOPPED) return Response.json({ skipped: 'ระบบหยุดรับข้อมูลใหม่แล้ว' });
   /* ⭐ **สวิตช์ผูกกับ *ตัวตนผู้เรียก* ไม่ใช่ query string**
      · cron (มี `Bearer CRON_SECRET`) = ทำจริง
      · คนเปิดจากเบราว์เซอร์ = ดูอย่างเดียว (ต้องเติม `?apply=1` เองถ้าจะให้เขียน)
